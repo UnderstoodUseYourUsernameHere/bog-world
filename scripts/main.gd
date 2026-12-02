@@ -11,11 +11,16 @@ const TOOL_HINTS := {
 
 var world := BogWorld.new()
 var _active_tool: int = BogWorld.Tool.INSPECT
+var _sim_accumulator := 0.0
+var sim_speed := 1
 
 @onready var board: BogBoard = $BogBoard
 @onready var inspect_label: Label = $HUD/Inspect
 @onready var tool_picker: OptionButton = $HUD/ToolPicker
 @onready var tool_status: Label = $HUD/ToolStatus
+@onready var btn_pause: Button = $HUD/SimControls/BtnPause
+@onready var btn_1x: Button = $HUD/SimControls/Btn1x
+@onready var btn_4x: Button = $HUD/SimControls/Btn4x
 
 func _ready() -> void:
 	board.bind_world(world)
@@ -30,6 +35,9 @@ func _ready() -> void:
 	tool_picker.select(0)
 	tool_picker.item_selected.connect(_on_tool_selected)
 	_on_tool_selected(0)
+	btn_pause.pressed.connect(func(): sim_speed = 0)
+	btn_1x.pressed.connect(func(): sim_speed = 1)
+	btn_4x.pressed.connect(func(): sim_speed = 4)
 
 func _on_cell_pressed(cell: Vector2i) -> void:
 	if _active_tool != BogWorld.Tool.INSPECT:
@@ -37,12 +45,13 @@ func _on_cell_pressed(cell: Vector2i) -> void:
 		tool_status.text = "Tile updated!" if reason.is_empty() else reason
 	
 	var i := BogWorld.index_of(cell)
-	inspect_label.text = "Cell (%d, %d)\nGround: %s\nFixture: %s\nVine: %s" % [
+	inspect_label.text = "Cell (%d, %d)\nGround: %s\nFixture: %s\nVine: %s\nWater: %.2f" % [
 		cell.x,
 		cell.y,
 		BogWorld.Ground.find_key(world.ground[i]),
 		BogWorld.Fixture.find_key(world.fixtures[i]),
-		BogWorld.Vine.find_key(world.vines[i])
+		BogWorld.Vine.find_key(world.vines[i]),
+		world.water[i]
 	]
 
 func _on_tool_selected(item_index: int) -> void:
@@ -56,3 +65,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if idx >= 0 and idx < tool_picker.item_count:
 			tool_picker.select(idx)
 			_on_tool_selected(idx)
+
+func _process(delta: float) -> void:
+	_sim_accumulator += delta * sim_speed
+	
+	var steps := 0
+	while _sim_accumulator >= BogWorld.TICK_SECONDS and steps < 24:
+		_sim_accumulator -= BogWorld.TICK_SECONDS
+		world.step_water()
+		steps += 1
+	
+	_sim_accumulator = minf(_sim_accumulator, BogWorld.TICK_SECONDS)
+	if steps > 0:
+		board.queue_redraw()

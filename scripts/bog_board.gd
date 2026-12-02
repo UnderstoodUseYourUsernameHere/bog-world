@@ -66,6 +66,10 @@ func _draw() -> void:
 			var i := BogWorld.index_of(cell)
 			var rect := cell_rect(cell)
 			draw_rect(rect.grow(-1.0), GROUND_COLORS[world.ground[i]])
+			var depth := world.water[i]
+			if depth > 0.01:
+				var shade := clampf(0.20 + depth * 0.45, 0.20, 0.82)
+				draw_rect(rect.grow(-1.0), Color(0.22, 0.56, 0.88, shade))
 			_draw_marks(rect.get_center(), world.vines[i], world.fixtures[i])
 	
 	if selected_cell != BogWorld.NO_CELL:
