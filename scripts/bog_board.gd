@@ -1,6 +1,8 @@
 class_name BogBoard
 extends Control
 
+signal cell_pressed(cell: Vector2i)
+
 const CELL_PX := 32
 const GROUND_COLORS: Array[Color] = [
 	Color("#8b704d"), # SOIL
@@ -10,6 +12,11 @@ const GROUND_COLORS: Array[Color] = [
 ]
 
 var world: BogWorld
+var hovered_cell := BogWorld.NO_CELL
+var selected_cell := BogWorld.NO_CELL
+
+func _ready() -> void:
+	mouse_exited.connect(_set_hover.bind(BogWorld.NO_CELL))
 
 func bind_world(model: BogWorld) -> void:
 	world = model
@@ -17,6 +24,35 @@ func bind_world(model: BogWorld) -> void:
 
 static func cell_rect(cell: Vector2i) -> Rect2:
 	return Rect2(Vector2(cell * CELL_PX), Vector2(CELL_PX, CELL_PX))
+
+static func cell_at_local(point: Vector2) -> Vector2i:
+	var cell := Vector2i(floori(point.x / CELL_PX), floori(point.y / CELL_PX))
+	return cell if BogWorld.in_bounds(cell) else BogWorld.NO_CELL
+
+func _gui_input(event: InputEvent) -> void:
+	if world == null:
+		return
+	
+	if event is InputEventMouseMotion:
+		_set_hover(cell_at_local(event.position))
+	elif event is InputEventMouseButton:
+		if event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+			return
+		
+		var cell := cell_at_local(event.position)
+		if cell == BogWorld.NO_CELL:
+			return
+		
+		selected_cell = cell
+		_set_hover(cell)
+		cell_pressed.emit(cell)
+		queue_redraw()
+		accept_event()
+
+func _set_hover(cell: Vector2i) -> void:
+	if cell != hovered_cell:
+		hovered_cell = cell
+		queue_redraw()
 
 func _draw() -> void:
 	if world == null:
@@ -30,6 +66,11 @@ func _draw() -> void:
 			var rect := cell_rect(cell)
 			draw_rect(rect.grow(-1.0), GROUND_COLORS[world.ground[i]])
 			_draw_marks(rect.get_center(), world.vines[i], world.fixtures[i])
+	
+	if selected_cell != BogWorld.NO_CELL:
+		draw_rect(cell_rect(selected_cell).grow(-6.0), Color("#ffc75c"), false, 2.0)
+	if hovered_cell != BogWorld.NO_CELL:
+		draw_rect(cell_rect(hovered_cell).grow(-6.0), Color("ffffffff"), false, 2.0)
 
 func _draw_marks(c: Vector2, vine: int, fixture: int) -> void:
 	match vine:

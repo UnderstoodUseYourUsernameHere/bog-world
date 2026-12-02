@@ -46,3 +46,7 @@ Red cluster: ripe vine
 Green shoot: young vine
 Gold box: collector
 Dark well: drain"
+
+[node name="Inspect" type="Label" parent="HUD" unique_id=188340109]
+layout_mode = 2
+text = "Click a cell to inspect it!"
