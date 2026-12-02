@@ -6,8 +6,9 @@ const HEIGHT := 16
 const NO_CELL := Vector2i(-1, -1)
 
 enum Ground { SOIL, LEVEE, CHANNEL, BED }
-enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR }
+enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR, BOOM }
 enum Vine { NONE, YOUNG, RIPE }
+enum Tool { INSPECT, DIG, GATE, PLANT, BOOM, ERASE }
 
 const LEGEND := {
 	".": [Ground.SOIL,     Fixture.NONE,        Vine.NONE],
@@ -72,3 +73,68 @@ static func in_bounds(cell: Vector2i) -> bool:
 static func index_of(cell: Vector2i) -> int:
 	assert(in_bounds(cell), "Invalid cell: %s" % [cell])
 	return cell.y * WIDTH + cell.x
+
+func tool_error(tool: int, cell: Vector2i) -> String:
+	if not in_bounds(cell):
+		return "Youre outside the board."
+	if tool == Tool.INSPECT:
+		return ""
+	
+	var i := index_of(cell)
+	var tile_ground := ground[i]
+	var fixture := fixtures[i]
+	var bare := fixture == Fixture.NONE and vines[i] == Vine.NONE
+	
+	if tile_ground == Ground.LEVEE:
+		return "Levees are fixed."
+	
+	match fixture:
+		Fixture.RESERVOIR, Fixture.DRAIN, Fixture.COLLECTOR:
+			return "That fixtures fixed!"
+	
+	match tool:
+		Tool.DIG:
+			return "" if tile_ground == Ground.SOIL and bare else "Digging needs bare soil, bud."
+		Tool.GATE:
+			if fixture == Fixture.GATE_CLOSED or fixture == Fixture.GATE_OPEN:
+				return ""
+			return "" if tile_ground == Ground.CHANNEL and bare else "Gates need an empty channel!"
+		Tool.PLANT:
+			return "" if tile_ground == Ground.BED and bare else "Plant on an empty bed tile, man."
+		Tool.BOOM:
+			return "" if tile_ground == Ground.CHANNEL and bare else "Boom booms need an empty channel!"
+		Tool.ERASE:
+			if not bare or tile_ground == Ground.CHANNEL:
+				return ""
+			return "...Theres nothing to erase here?"
+	
+	return "Unknown tool."
+
+func apply_tool(tool: int, cell: Vector2i) -> String:
+	var reason := tool_error(tool, cell)
+	if not reason.is_empty():
+		return reason
+	
+	var i := index_of(cell)
+	match tool:
+		Tool.DIG:
+			ground[i] = Ground.CHANNEL
+		Tool.GATE:
+			if fixtures[i] == Fixture.GATE_CLOSED:
+				fixtures[i] = Fixture.GATE_OPEN
+			else:
+				fixtures[i] = Fixture.GATE_CLOSED
+		Tool.PLANT:
+			vines[i] = Vine.YOUNG
+		Tool.BOOM:
+			fixtures[i] = Fixture.BOOM
+		Tool.ERASE:
+			if fixtures[i] != Fixture.NONE:
+				fixtures[i] = Fixture.NONE
+			elif vines[i] != Vine.NONE:
+				vines[i] = Vine.NONE
+			else:
+				ground[i] = Ground.SOIL
+	
+	return ""
+ 

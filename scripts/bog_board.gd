@@ -14,6 +14,7 @@ const GROUND_COLORS: Array[Color] = [
 var world: BogWorld
 var hovered_cell := BogWorld.NO_CELL
 var selected_cell := BogWorld.NO_CELL
+var _preview_tool: int = BogWorld.Tool.INSPECT
 
 func _ready() -> void:
 	mouse_exited.connect(_set_hover.bind(BogWorld.NO_CELL))
@@ -68,9 +69,9 @@ func _draw() -> void:
 			_draw_marks(rect.get_center(), world.vines[i], world.fixtures[i])
 	
 	if selected_cell != BogWorld.NO_CELL:
-		draw_rect(cell_rect(selected_cell).grow(-6.0), Color("#ffc75c"), false, 2.0)
+		draw_rect(cell_rect(selected_cell).grow(-3.0), Color("#ffc75c"), false, 2.0)
 	if hovered_cell != BogWorld.NO_CELL:
-		draw_rect(cell_rect(hovered_cell).grow(-6.0), Color("ffffffff"), false, 2.0)
+		_draw_hover_preview(cell_rect(hovered_cell).grow(-6.0))
 
 func _draw_marks(c: Vector2, vine: int, fixture: int) -> void:
 	match vine:
@@ -95,3 +96,28 @@ func _draw_marks(c: Vector2, vine: int, fixture: int) -> void:
 		BogWorld.Fixture.COLLECTOR:
 			draw_rect(Rect2(c - Vector2(10, 8), Vector2(20, 16)), Color("#efbd62"), false, 3.0)
 			draw_line(c - Vector2(5, 0), c + Vector2(5, 0), Color("#efbd62"), 2.0)
+		BogWorld.Fixture.BOOM:
+			var boom_color := Color("#f7aa65")
+			draw_line(c + Vector2(-10, 8), c + Vector2(10, -8), boom_color, 3.0)
+			draw_circle(c + Vector2(-9, 7), 3.0, boom_color)
+			draw_circle(c + Vector2(9, -7), 3.0, boom_color)
+
+func set_preview_tool(tool: int) -> void:
+	if _preview_tool == tool:
+		return
+	_preview_tool = tool
+	queue_redraw()
+
+func _draw_hover_preview(rect: Rect2) -> void:
+	if _preview_tool == BogWorld.Tool.INSPECT:
+		draw_rect(rect, Color.WHITE, false, 2.0)
+		return
+	
+	var blocked := not world.tool_error(_preview_tool, hovered_cell).is_empty()
+	var tint := Color("#ff8491") if blocked else Color("#91d97e")
+	draw_rect(rect, tint, false, 2.0)
+	
+	if blocked:
+		var corner := rect.position + Vector2(rect.size.x - 4.0, 4.0)
+		draw_line(corner + Vector2(-3, -3), corner + Vector2(3, 3), tint, 2.0)
+		draw_line(corner + Vector2(-3, 3), corner + Vector2(3, -3), tint, 2.0)

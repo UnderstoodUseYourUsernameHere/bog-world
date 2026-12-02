@@ -18,7 +18,6 @@ func _init() -> void:
 		Vector2i(6, 11): BogWorld.Fixture.GATE_CLOSED,
 		Vector2i(13, 11): BogWorld.Fixture.GATE_CLOSED,
 		Vector2i(20, 9): BogWorld.Fixture.COLLECTOR,
-		Vector2i(22, 7): BogWorld.Fixture.DRAIN
 	}
 	
 	for cell: Vector2i in landmarks:
