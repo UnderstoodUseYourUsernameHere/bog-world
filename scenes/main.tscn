@@ -35,6 +35,11 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 28
 text = "Bog World!"
 
+[node name="ScoreLabel" type="Label" parent="HUD" unique_id=1758267633]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Collected 0 / 30  |  Lost: 0"
+
 [node name="ToolPicker" type="OptionButton" parent="HUD" unique_id=1372215919]
 custom_minimum_size = Vector2(0, 37)
 layout_mode = 2

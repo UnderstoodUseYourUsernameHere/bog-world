@@ -10,6 +10,11 @@ const MIN_FLOW := 0.0005
 const SOURCE_DEPTH := 1.8
 const DRAIN_PER_TICK := 0.05
 const FLOOD_DEPTH := 0.2
+const GROW_SECONDS := 25.0
+const DROWN_SECONDS := 20.0
+const BERRIES_PER_VINE := 4
+const BERRY_STEP_TICKS := 4
+
 
 const ELEVATION: Array[float] = [2.5, 99.0, 0.0, 0.35]
 
@@ -23,7 +28,7 @@ const DIRECTIONS: Array[Vector2i] = [
 enum Ground { SOIL, LEVEE, CHANNEL, BED }
 enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR, BOOM }
 enum Vine { NONE, YOUNG, RIPE }
-enum Tool { INSPECT, DIG, GATE, PLANT, BOOM, ERASE }
+enum Tool { INSPECT, DIG, GATE, PLANT, BOOM, ERASE, PUMP }
 
 const LEGEND := {
 	".": [Ground.SOIL,     Fixture.NONE,        Vine.NONE],
@@ -63,6 +68,12 @@ var fixtures := PackedByteArray()
 var vines := PackedByteArray()
 var water := PackedFloat32Array()
 var outgoing_flow := PackedFloat32Array()
+var vine_age := PackedFloat32Array()
+var submerged_time := PackedFloat32Array()
+var berries: Array[Vector2i] = []
+var berries_collected := 0
+var berries_lost := 0
+var berry_tick := 0
 
 func _init() -> void:
 	var count := WIDTH * HEIGHT
@@ -71,6 +82,8 @@ func _init() -> void:
 	vines.resize(count)
 	water.resize(count)
 	outgoing_flow.resize(count * DIRECTIONS.size())
+	vine_age.resize(count)
+	submerged_time.resize(count)
 	
 	assert(LAYOUT.size() == HEIGHT, "Wrong number of map rows.")
 	for y in range(HEIGHT):
@@ -134,6 +147,8 @@ func tool_error(tool: int, cell: Vector2i) -> String:
 			if tile_ground == Ground.CHANNEL:
 				return "" if water[i] <= 0.02 else "Cannot fill a wet channel!!!"
 			return "Nothing to erase here!"
+		Tool.PUMP:
+			return "" if tile_ground == Ground.BED else "Click a bed tile to pump that bed DRY!"
 
 	return "Unknown tool."
 
@@ -153,6 +168,8 @@ func apply_tool(tool: int, cell: Vector2i) -> String:
 				fixtures[i] = Fixture.GATE_CLOSED
 		Tool.PLANT:
 			vines[i] = Vine.YOUNG
+			vine_age[i] = 0.0
+			submerged_time[i] = 0.0
 		Tool.BOOM:
 			fixtures[i] = Fixture.BOOM
 		Tool.ERASE:
@@ -160,8 +177,12 @@ func apply_tool(tool: int, cell: Vector2i) -> String:
 				fixtures[i] = Fixture.NONE
 			elif vines[i] != Vine.NONE:
 				vines[i] = Vine.NONE
+				vine_age[i] = 0.0
+				submerged_time[i] = 0.0
 			else:
 				ground[i] = Ground.SOIL
+		Tool.PUMP:
+			pump_bed(cell)
 	
 	return ""
  
@@ -233,3 +254,72 @@ func step_water() -> void:
 		elif fixtures[i] == Fixture.DRAIN:
 			water[i] = maxf(0.0, water[i] - DRAIN_PER_TICK)
 				
+
+func pump_bed(start: Vector2i) -> void:
+	var queue: Array[Vector2i] = [start]
+	var visited := {start: true}
+	var idx := 0
+	while idx < queue.size():
+		var c := queue[idx]
+		idx += 1
+		water[index_of(c)] = 0.0
+		for dir in DIRECTIONS:
+			var n := c + dir
+			if in_bounds(n) and not visited.has(n) and ground[index_of(n)] == Ground.BED:
+				visited[n] = true
+				queue.append(n)
+
+func step_crops() -> void:
+	for i in range(WIDTH * HEIGHT):
+		if vines[i] == Vine.YOUNG:
+			if is_flooded(i):
+				submerged_time[i] += DROWN_SECONDS
+				if submerged_time[i] >= DROWN_SECONDS:
+					vines[i] = Vine.NONE
+					vine_age[i] = 0.0
+					submerged_time[i] = 0.0
+				else:
+					submerged_time[i] = maxf(0.0, submerged_time[i] - TICK_SECONDS * 0.5)
+					
+					vine_age[i] += TICK_SECONDS
+					if vine_age[i] >= GROW_SECONDS:
+						vines[i] = Vine.RIPE
+						vine_age[i] = 0.0
+						submerged_time[i] = 0.0
+		elif vines[i] == Vine.RIPE and is_flooded(i):
+			var cell := Vector2i(i % WIDTH, int(i / WIDTH))
+			for _b in range(BERRIES_PER_VINE):
+				berries.append(cell)
+			vines[i] = Vine.YOUNG
+			vine_age[i] = 0.0
+			submerged_time[i] = 0.0
+
+func step_berries() -> void:
+	var next_berries: Array[Vector2i] = []
+	for cell in berries:
+		var i := index_of(cell)
+		var next_cell := cell
+		var best_flow := 0.00001
+		
+		if water[i] > 0.02 and not blocks_water(i):
+			for d_idx in range(DIRECTIONS.size()):
+				var neighbor := cell + DIRECTIONS[d_idx]
+				if not in_bounds(neighbor):
+					continue
+				var j := index_of(neighbor)
+				if blocks_water(j) or fixtures[j] == Fixture.BOOM:
+					continue
+				var flow := outgoing_flow[i * DIRECTIONS.size() + d_idx]
+				if flow > best_flow:
+					best_flow = flow
+					next_cell = neighbor
+					
+		var dest_i := index_of(next_cell)
+		if fixtures[dest_i] == Fixture.COLLECTOR:
+			berries_collected += 1
+		elif fixtures[dest_i] == Fixture.DRAIN:
+			berries_lost += 1
+		else:
+			next_berries.append(next_cell)
+	
+	berries = next_berries

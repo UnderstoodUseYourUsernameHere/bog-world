@@ -72,6 +72,12 @@ func _draw() -> void:
 				draw_rect(rect.grow(-1.0), Color(0.22, 0.56, 0.88, shade))
 			_draw_marks(rect.get_center(), world.vines[i], world.fixtures[i])
 	
+	for b_idx in range(world.berries.size()):
+		var b_cell: Vector2i = world.berries[b_idx]
+		var center := cell_rect(b_cell).get_center()
+		var offset := Vector2(((b_idx % 3) - 1) * 5.0, ((int(b_idx /3) % 3) - 1) * 5.0)
+		draw_circle(center + offset, 3.5, Color("#ff3b5c"))
+	
 	if selected_cell != BogWorld.NO_CELL:
 		draw_rect(cell_rect(selected_cell).grow(-3.0), Color("#ffc75c"), false, 2.0)
 	if hovered_cell != BogWorld.NO_CELL:

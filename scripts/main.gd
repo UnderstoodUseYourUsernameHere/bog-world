@@ -6,7 +6,8 @@ const TOOL_HINTS := {
 	BogWorld.Tool.GATE: "3: Gate - Place on a channel or click a gate to toggle",
 	BogWorld.Tool.PLANT: "4: Plant - Plant young vines on an empty bed tile!",
 	BogWorld.Tool.BOOM: "5: Boom - Lets water pass while blocking floating barries",
-	BogWorld.Tool.ERASE: "6: ERASE - Remove fixture/vine, or fill a dry channel."
+	BogWorld.Tool.ERASE: "6: ERASE - Remove fixture/vine, or fill a dry channel.",
+	BogWorld.Tool.PUMP: "7; Pump - Click ANY bed tile to pump that bed dry!"
 }
 
 var world := BogWorld.new()
@@ -16,6 +17,7 @@ var sim_speed := 1
 
 @onready var board: BogBoard = $BogBoard
 @onready var inspect_label: Label = $HUD/Inspect
+@onready var score_label: Label = $HUD/ScoreLabel
 @onready var tool_picker: OptionButton = $HUD/ToolPicker
 @onready var tool_status: Label = $HUD/ToolStatus
 @onready var btn_pause: Button = $HUD/SimControls/BtnPause
@@ -31,6 +33,7 @@ func _ready() -> void:
 	tool_picker.add_item("4. Plant vine", BogWorld.Tool.PLANT)
 	tool_picker.add_item("5. Place boom", BogWorld.Tool.BOOM)
 	tool_picker.add_item("6. Erase", BogWorld.Tool.ERASE)
+	tool_picker.add_item("7. Pump bed", BogWorld.Tool.PUMP)
 	
 	tool_picker.select(0)
 	tool_picker.item_selected.connect(_on_tool_selected)
@@ -73,8 +76,18 @@ func _process(delta: float) -> void:
 	while _sim_accumulator >= BogWorld.TICK_SECONDS and steps < 24:
 		_sim_accumulator -= BogWorld.TICK_SECONDS
 		world.step_water()
+		world.step_crops()
+		world.berry_tick += 1
+		if world.berry_tick >= BogWorld.BERRY_STEP_TICKS:
+			world.berry_tick = 0
+			world.step_berries()
 		steps += 1
 	
 	_sim_accumulator = minf(_sim_accumulator, BogWorld.TICK_SECONDS)
 	if steps > 0:
+		score_label.text = "Collected: %d / 30  |  Lost: %d  |  Floating: %d" % [
+			world.berries_collected,
+			world.berries_lost,
+			world.berries.size()
+		]
 		board.queue_redraw()
