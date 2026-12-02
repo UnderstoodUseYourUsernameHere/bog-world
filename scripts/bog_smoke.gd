@@ -29,3 +29,8 @@ func _init() -> void:
 	if failures == 0:
 		print("PASSSSSSSS: bog smoke tests!!!!!")
 	quit(0 if failures == 0 else 1)
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(message)
