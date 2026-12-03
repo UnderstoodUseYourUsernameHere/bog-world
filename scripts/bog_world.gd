@@ -271,21 +271,25 @@ func pump_bed(start: Vector2i) -> void:
 
 func step_crops() -> void:
 	for i in range(WIDTH * HEIGHT):
+		if vines[i] == Vine.NONE:
+			continue
+		
 		if vines[i] == Vine.YOUNG:
 			if is_flooded(i):
-				submerged_time[i] += DROWN_SECONDS
+				submerged_time[i] += TICK_SECONDS
 				if submerged_time[i] >= DROWN_SECONDS:
 					vines[i] = Vine.NONE
 					vine_age[i] = 0.0
 					submerged_time[i] = 0.0
-				else:
-					submerged_time[i] = maxf(0.0, submerged_time[i] - TICK_SECONDS * 0.5)
-					
-					vine_age[i] += TICK_SECONDS
-					if vine_age[i] >= GROW_SECONDS:
-						vines[i] = Vine.RIPE
-						vine_age[i] = 0.0
-						submerged_time[i] = 0.0
+			else:
+				submerged_time[i] = maxf(0.0, submerged_time[i] - TICK_SECONDS * 0.5)
+				
+				vine_age[i] += TICK_SECONDS
+				if vine_age[i] >= GROW_SECONDS:
+					vines[i] = Vine.RIPE
+					vine_age[i] = 0.0
+					submerged_time[i] = 0.0
+		
 		elif vines[i] == Vine.RIPE and is_flooded(i):
 			var cell := Vector2i(i % WIDTH, int(i / WIDTH))
 			for _b in range(BERRIES_PER_VINE):

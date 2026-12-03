@@ -7,7 +7,7 @@ const TOOL_HINTS := {
 	BogWorld.Tool.PLANT: "4: Plant - Plant young vines on an empty bed tile!",
 	BogWorld.Tool.BOOM: "5: Boom - Lets water pass while blocking floating barries",
 	BogWorld.Tool.ERASE: "6: ERASE - Remove fixture/vine, or fill a dry channel.",
-	BogWorld.Tool.PUMP: "7; Pump - Click ANY bed tile to pump that bed dry!"
+	BogWorld.Tool.PUMP: "7; Pump - Click ANY bed tile to pump that bed dry! Close any gates leading water into the beds before draining."
 }
 
 var world := BogWorld.new()
@@ -41,21 +41,14 @@ func _ready() -> void:
 	btn_pause.pressed.connect(func(): sim_speed = 0)
 	btn_1x.pressed.connect(func(): sim_speed = 1)
 	btn_4x.pressed.connect(func(): sim_speed = 4)
+	_update_inspector()
 
 func _on_cell_pressed(cell: Vector2i) -> void:
 	if _active_tool != BogWorld.Tool.INSPECT:
 		var reason := world.apply_tool(_active_tool, cell)
 		tool_status.text = "Tile updated!" if reason.is_empty() else reason
 	
-	var i := BogWorld.index_of(cell)
-	inspect_label.text = "Cell (%d, %d)\nGround: %s\nFixture: %s\nVine: %s\nWater: %.2f" % [
-		cell.x,
-		cell.y,
-		BogWorld.Ground.find_key(world.ground[i]),
-		BogWorld.Fixture.find_key(world.fixtures[i]),
-		BogWorld.Vine.find_key(world.vines[i]),
-		world.water[i]
-	]
+	_update_inspector()
 
 func _on_tool_selected(item_index: int) -> void:
 	_active_tool = tool_picker.get_item_id(item_index)
@@ -85,9 +78,41 @@ func _process(delta: float) -> void:
 	
 	_sim_accumulator = minf(_sim_accumulator, BogWorld.TICK_SECONDS)
 	if steps > 0:
-		score_label.text = "Collected: %d / 30  |  Lost: %d  |  Floating: %d" % [
+		score_label.text = "Harvest: %d / 30\nLost: %d   Loose: %d" % [
 			world.berries_collected,
 			world.berries_lost,
 			world.berries.size()
 		]
+		_update_inspector()
 		board.queue_redraw()
+	board.advance_visuals(delta * float(sim_speed))
+
+func _update_inspector() -> void:
+	var cell := board.selected_cell
+	if cell == BogWorld.NO_CELL:
+		inspect_label.text = "Select a tile to inspect!"
+		return
+	
+	var i := BogWorld.index_of(cell)
+	var crop_status := "No vine?!"
+	
+	match world.vines[i]:
+		BogWorld.Vine.YOUNG:
+			if world.is_flooded(i):
+				var remaining := maxf(0.0, BogWorld.DROWN_SECONDS - world.submerged_time[i])
+				crop_status = "DROWNING: %.1fs remaining!" % remaining
+			else:
+				var remaining := maxf(0.0, BogWorld.GROW_SECONDS - world.vine_age[i])
+				crop_status = "Growing: %.1fs until RIPE!" % remaining
+		
+		BogWorld.Vine.RIPE:
+			crop_status = "RIPE: flood to release your precious cranberries!"
+	
+	inspect_label.text = "Cell (%d, %d)\n%s / %s\nWater: %.2f\n%s" % [
+		cell.x,
+		cell.y,
+		BogWorld.Ground.find_key(world.ground[i]),
+		BogWorld.Fixture.find_key(world.fixtures[i]),
+		world.water[i],
+		crop_status
+	]

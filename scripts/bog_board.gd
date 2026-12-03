@@ -5,16 +5,17 @@ signal cell_pressed(cell: Vector2i)
 
 const CELL_PX := 32
 const GROUND_COLORS: Array[Color] = [
-	Color("#8b704d"), # SOIL
-	Color("#505b59"), # LEVEE (weird word)
-	Color("#304951"),  # This is like the channel floor and not the water itself
-	Color("#795044"), # BED!! 
+	Color("#3b503b"), # SOIL
+	Color("#838868"), # LEVEE (weird word)
+	Color("#182d30"),  # This is like the channel floor and not the water itself
+	Color("#654534"), # BED!! 
 ]
 
 var world: BogWorld
 var hovered_cell := BogWorld.NO_CELL
 var selected_cell := BogWorld.NO_CELL
 var _preview_tool: int = BogWorld.Tool.INSPECT
+var _visual_time := 0.0
 
 func _ready() -> void:
 	mouse_exited.connect(_set_hover.bind(BogWorld.NO_CELL))
@@ -59,58 +60,222 @@ func _draw() -> void:
 	if world == null:
 		return
 	
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#283233"))
+	var board_rect := Rect2(
+		Vector2.ZERO,
+		Vector2(BogWorld.WIDTH * CELL_PX, BogWorld.HEIGHT * CELL_PX)
+	)
+	
+	var shadow := Rect2(board_rect.position + Vector2(0, 6), board_rect.size)
+	draw_rect(shadow.grow(6.0), Color(0, 0, 0, 0.25))
+	draw_rect(board_rect.grow(5.0), Color("#0b1915"))
+	
 	for y in range(BogWorld.HEIGHT):
 		for x in range(BogWorld.WIDTH):
 			var cell := Vector2i(x, y)
 			var i := BogWorld.index_of(cell)
 			var rect := cell_rect(cell)
-			draw_rect(rect.grow(-1.0), GROUND_COLORS[world.ground[i]])
-			var depth := world.water[i]
-			if depth > 0.01:
-				var shade := clampf(0.20 + depth * 0.45, 0.20, 0.82)
-				draw_rect(rect.grow(-1.0), Color(0.22, 0.56, 0.88, shade))
-			_draw_marks(rect.get_center(), world.vines[i], world.fixtures[i])
+			
+			_draw_terrain_cell(rect, cell, world.ground[i])
+			_draw_water_cell(rect, cell, i)
+			_draw_vine(rect.get_center(), i)
+			_draw_fixture(rect.get_center(), world.fixtures[i])
 	
-	for b_idx in range(world.berries.size()):
-		var b_cell: Vector2i = world.berries[b_idx]
-		var center := cell_rect(b_cell).get_center()
-		var offset := Vector2(((b_idx % 3) - 1) * 5.0, ((int(b_idx /3) % 3) - 1) * 5.0)
-		draw_circle(center + offset, 3.5, Color("#ff3b5c"))
+	var berry_slots := {}
+	for cell: Vector2i in world.berries:
+		var slot := int(berry_slots.get(cell, 0))
+		berry_slots[cell] = slot + 1
+		_draw_loose_berry(cell, slot)
+	
+	draw_rect(board_rect.grow(2.0), Color("#77876b"), false, 2.0)
 	
 	if selected_cell != BogWorld.NO_CELL:
 		draw_rect(cell_rect(selected_cell).grow(-3.0), Color("#ffc75c"), false, 2.0)
+	
 	if hovered_cell != BogWorld.NO_CELL:
 		_draw_hover_preview(cell_rect(hovered_cell).grow(-6.0))
 
-func _draw_marks(c: Vector2, vine: int, fixture: int) -> void:
-	match vine:
-		BogWorld.Vine.YOUNG:
-			draw_line(c + Vector2(0, 7), c + Vector2(0, -5), Color("#91d97e"), 3.0)
-			draw_line(c, c + Vector2(6, -6), Color("#91d97e"), 3.0)
-		BogWorld.Vine.RIPE:
-			draw_circle(c + Vector2(-4, 1), 5.0, Color("#ec526c"))
-			draw_circle(c + Vector2(4, 2), 4.0, Color("#ff8491"))
+func  _draw_terrain_cell(rect: Rect2, cell: Vector2i, ground_type: int) -> void:
+	var variation := float((cell.x * 17 + cell.y * 11) % 5) * 0.012
+	draw_rect(rect, GROUND_COLORS[ground_type].lightened(variation))
+	
+	match ground_type:
+		BogWorld.Ground.SOIL:
+			var grass := rect.position + Vector2(
+				6 + (cell.x * 7 + cell.y * 3) % 15,
+				8 + (cell.x * 3 + cell.y * 5) % 12
+			)
+			draw_line(grass, grass + Vector2(2, -4), Color("#66865a"), 1.0)
+			draw_line(
+				grass + Vector2(4, 0),
+				grass + Vector2(5, -3),
+				Color("#66865a"), 1.0, true
+			)
+		BogWorld.Ground.BED:
+			for row in range(3):
+				var start := rect.position + Vector2(0, 6 + row * 10)
+				draw_line(start, start + Vector2(CELL_PX, 0), Color("#493124"), 2.0)
+	
+	if ground_type == BogWorld.Ground.CHANNEL:
+		return
+	
+	for direction in BogWorld.DIRECTIONS:
+		var neighbor := cell + direction
+		if BogWorld.in_bounds(neighbor):
+			var neighbor_i := BogWorld.index_of(neighbor)
+			if world.ground[neighbor_i] == ground_type:
+				continue
+		
+		var edge := rect.get_center() + Vector2(direction) * 15.0
+		var tangent := Vector2(-direction.y, direction.x) * 16.0
+		var trim := Color("#a5ad80") if direction.y < 0 else Color("#293a29")
+		
+		if ground_type == BogWorld.Ground.BED:
+			trim = Color("#3d2a21")
+		
+		draw_line(edge - tangent, edge + tangent, trim, 2.0)
+
+func _draw_water_cell(rect: Rect2, cell: Vector2i, i: int) -> void:
+	var depth := world.water[i]
+	if depth <= 0.01:
+		return
+	
+	var depth_ratio := clampf(depth / BogWorld.SOURCE_DEPTH, 0.0, 1.0)
+	var tint := Color("#549d96").lerp(Color("#245868"), depth_ratio)
+	tint.a = clampf(0.35 + depth * 0.35, 0.35, 0.90)
+	draw_rect(rect, tint)
+	
+	var phase := _visual_time * 2.0 + cell.x * 0.7 + cell.y * 0.5
+	var drift := sin(phase) * 2.0
+	
+	var ripple_a := rect.position + Vector2(7 + drift, 10)
+	var ripple_b := rect.position + Vector2(16 - drift, 23)
+	draw_line(ripple_a, ripple_a + Vector2(10, 0), Color(0.80, 0.96, 0.93, 0.35), 1.0, true)
+	draw_line(ripple_b, ripple_b + Vector2(7, 0), Color(0.80, 0.96, 0.93, 0.18), 1.0, true)
+	
+	for direction in BogWorld.DIRECTIONS:
+		var neighbor := cell + direction
+		if BogWorld.in_bounds(neighbor):
+			var neighbor_i := BogWorld.index_of(neighbor)
+			if world.water[neighbor_i] > 0.01 and not world.blocks_water(neighbor_i):
+				continue
+		
+		var edge := rect.get_center() + Vector2(direction) * 15.0
+		var tangent := Vector2(-direction.y, direction.x) * 14.0
+		draw_line(
+			edge - tangent,
+			edge + tangent,
+			Color(0.72, 0.91, 0.79, 0.35),
+			1.0, true
+		)
+ 
+func _draw_vine(c: Vector2, i: int) -> void:
+	var vine := world.vines[i]
+	if vine == BogWorld.Vine.NONE:
+		return
+	
+	var growth := clampf(world.vine_age[i] / BogWorld.GROW_SECONDS, 0.0, 1.0)
+	var stress := clampf(world.submerged_time[i] / BogWorld.DROWN_SECONDS, 0.0, 1.0)
+	
+	draw_circle(c + Vector2(0, 2), 10.0, Color(0, 0, 0, 0.22))
+	
+	var leaf_color := Color("#7da85b").lerp(Color("#b86c47"), stress)
+	var leaf_radius := 4.0 + growth * 1.5
+	if vine == BogWorld.Vine.RIPE:
+		leaf_radius = 5.5
+		leaf_color = Color("#63914c")
+	
+	for offset: Vector2 in [
+		Vector2(-4, 1), Vector2(4, 1),
+		Vector2(-2, -4), Vector2(3, -4)
+	]:
+		draw_circle(c + offset, leaf_radius, leaf_color, true, -1.0, true)
+	
+	if vine == BogWorld.Vine.RIPE:
+		for offset: Vector2 in [
+			Vector2(-4, -2), Vector2(4, 2),
+			Vector2(-2, -4), Vector2(5, -3)
+		]:
+			draw_circle(c + offset, 3.2, Color("#bd3450"), true, -1.0, true)
+			draw_circle(c + offset + Vector2(-0.8, -0.8), 1.0, Color("#f38d98"))
+		return
+	
+	var flooded := world.is_flooded(i)
+	var progress := stress if flooded else growth
+	var ring_color := Color("#ff8562") if flooded else Color("#c3e89a")
+	var track_color := ring_color
+	track_color.a = 0.22
+	
+	draw_arc(c, 12.5, -PI * 0.5, PI * 1.5, 32, track_color, 1.5, true)
+	
+	if progress > 0.005:
+		draw_arc(
+			c, 12.5,
+			-PI * 0.5,
+			-PI * 0.5 + TAU * progress,
+			32, ring_color, 2.0, true
+		)
+	
+	if flooded:
+		draw_line(c + Vector2(0, -5), c + Vector2(0, 1), Color("#fff1bc"), 2.5, true)
+		draw_circle(c + Vector2(0, 5), 1.5, Color("#fff1bc"))
+		
+
+func _draw_fixture(c: Vector2, fixture: int) -> void:
 	match fixture:
 		BogWorld.Fixture.RESERVOIR:
-			draw_circle(c, 11.0, Color("#79dfeb"))
-			draw_circle(c, 6.0, Color("#256780"))
+			draw_circle(c, 12.0, Color("#193c42"))
+			draw_circle(c, 9.0, Color("#65c9cf"))
+			draw_arc(c, 11.0, 0.0, TAU, 28, Color("#b3e4d7"), 2.0, true)
+			draw_line(c + Vector2(-4, -2), c + Vector2(4, -2), Color("#e0fff2"), 2.0)
+		
 		BogWorld.Fixture.DRAIN:
-			draw_circle(c, 10.0, Color("#a2aeae"))
-			draw_circle(c, 7.0, Color("#122024"))
-		BogWorld.Fixture.GATE_CLOSED:
-			draw_line(c + Vector2(0, -12), c + Vector2(0, 12), Color("#f0d4a2"), 5.0)
-		BogWorld.Fixture.GATE_OPEN:
-			draw_line(c + Vector2(0, -12), c + Vector2(0, -6), Color("#f0d4a2"), 5.0)
-			draw_line(c + Vector2(0, 6), c + Vector2(0, 12), Color("#f0d4a2"), 5.0)
+			draw_circle(c, 11.0, Color("#87958b"))
+			draw_circle(c, 8.0, Color("#12211e"))
+			for offset in [-4, 0, 4]:
+				draw_line(
+					c + Vector2(offset, -6),
+					c + Vector2(offset, 6),
+					Color("#56645b"), 2.0
+				)
+		BogWorld.Fixture.GATE_CLOSED, BogWorld.Fixture.GATE_OPEN:
+			draw_rect(Rect2(c + Vector2(-4, -14), Vector2(8, 6)), Color("#b28c5b"))
+			draw_rect(Rect2(c + Vector2(-4, 8), Vector2(8, 6)), Color("#b28c5b"))
+			
+			if fixture == BogWorld.Fixture.GATE_CLOSED:
+				draw_rect(Rect2(c + Vector2(-3, -9), Vector2(6, 18)), Color("#62452d"))
+				draw_line(c + Vector2(0, -9), c + Vector2(0, 9), Color("#e7c48c"), 3.0)
+			else:
+				draw_line(c + Vector2(0, -9), c + Vector2(0, -6), Color("#e7c48c"), 3.0)
+				draw_line(c + Vector2(0, 6), c + Vector2(0, 9), Color("e7c48c", 3.0))
+		
 		BogWorld.Fixture.COLLECTOR:
-			draw_rect(Rect2(c - Vector2(10, 8), Vector2(20, 16)), Color("#efbd62"), false, 3.0)
-			draw_line(c - Vector2(5, 0), c + Vector2(5, 0), Color("#efbd62"), 2.0)
+			draw_rect(Rect2(c + Vector2(-11, -8), Vector2(22, 20)), Color(0, 0, 0, 0.25))
+			draw_rect(Rect2(c - Vector2(10, 10), Vector2(20, 20)), Color("#624a2c"))
+			draw_rect(Rect2(c - Vector2(10, 10), Vector2(20, 20)), Color("#edca7f"), false, 2.0)
+			
+			for offset in [-5, 0, 5]:
+				draw_line(c + Vector2(-8, offset), c + Vector2(8, offset), Color("#ad884b"), 1.5)
+		
 		BogWorld.Fixture.BOOM:
-			var boom_color := Color("#f7aa65")
-			draw_line(c + Vector2(-10, 8), c + Vector2(10, -8), boom_color, 3.0)
-			draw_circle(c + Vector2(-9, 7), 3.0, boom_color)
-			draw_circle(c + Vector2(9, -7), 3.0, boom_color)
+			draw_line(c + Vector2(-11, 9), c + Vector2(11, -9), Color("#58412d"), 3.0, true)
+			
+			for offset: Vector2 in [Vector2(-8, 6), Vector2.ZERO, Vector2(8, -6)]:
+				draw_circle(c + offset + Vector2(0, 1), 4.5, Color(0, 0, 0, 0.25))
+				draw_circle(c + offset, 3.8, Color("#ef9b4d"), true, -1.0, true)
+				draw_circle(c + offset + Vector2(-1, -1), 1.2, Color("#ffe0a3"))
+			
+
+func _draw_loose_berry(cell: Vector2i, slot: int) -> void:
+	var column := slot % 3
+	var row := floori(float(slot) / 3.0) % 3
+	var offset := Vector2((column - 1) * 6.0, (row - 1) * 6.0)
+	
+	var p := cell_rect(cell).get_center() + offset
+	p.y += sin(_visual_time * 3.0 + slot * 1.7) * 1.2
+	
+	draw_circle(p + Vector2(0, 1.5), 4.3, Color(0, 0, 0, 0.25))
+	draw_circle(p, 3.7, Color("#ed4264"), true, -1.0, true)
+	draw_circle(p + Vector2(-1.0, -1.0), 1.2, Color("#ffd2d9"))
 
 func set_preview_tool(tool: int) -> void:
 	if _preview_tool == tool:
@@ -131,3 +296,10 @@ func _draw_hover_preview(rect: Rect2) -> void:
 		var corner := rect.position + Vector2(rect.size.x - 4.0, 4.0)
 		draw_line(corner + Vector2(-3, -3), corner + Vector2(3, 3), tint, 2.0)
 		draw_line(corner + Vector2(-3, 3), corner + Vector2(3, -3), tint, 2.0)
+
+func advance_visuals(elapsed: float) -> void:
+	if world == null or elapsed <= 0.0:
+		return
+	
+	_visual_time += elapsed
+	queue_redraw()
