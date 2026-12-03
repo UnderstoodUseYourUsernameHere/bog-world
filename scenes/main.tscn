@@ -78,15 +78,10 @@ text = "4x"
 [node name="Legend" type="Label" parent="HUD" unique_id=1626212288]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.6117647, 0.6901961, 0.60784316, 1)
-text = "Legend:
-
-Blue ring: reservoir
-Solid bar: closed gate
-Split bar: open gate
-Red cluster: ripe vine
-Green shoot: young vine
-Gold box: collector
-Dark well: drain"
+theme_override_font_sizes/font_size = 14
+text = "Green rings mean growth! 
+Red means drowning, make sure to pump water out!
+Orange buoys/booms block berries!"
 autowrap_mode = 3
 
 [node name="Inspect" type="Label" parent="HUD" unique_id=188340109]
