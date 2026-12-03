@@ -246,7 +246,7 @@ func _draw_fixture(c: Vector2, fixture: int) -> void:
 				draw_line(c + Vector2(0, -9), c + Vector2(0, 9), Color("#e7c48c"), 3.0)
 			else:
 				draw_line(c + Vector2(0, -9), c + Vector2(0, -6), Color("#e7c48c"), 3.0)
-				draw_line(c + Vector2(0, 6), c + Vector2(0, 9), Color("e7c48c", 3.0))
+				draw_line(c + Vector2(0, 6), c + Vector2(0, 9), Color("#e7c48c"), 3.0)
 		
 		BogWorld.Fixture.COLLECTOR:
 			draw_rect(Rect2(c + Vector2(-11, -8), Vector2(22, 20)), Color(0, 0, 0, 0.25))
