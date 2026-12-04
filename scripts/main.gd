@@ -2,10 +2,10 @@ extends Control
 
 const TOOL_HINTS := {
 	BogWorld.Tool.INSPECT: "1: Inspect - Click any tile to inspect ti!",
-	BogWorld.Tool.DIG: "2: Dig - Carve a channel on any bare soil",
-	BogWorld.Tool.GATE: "3: Gate - Place on a channel or click a gate to toggle",
-	BogWorld.Tool.PLANT: "4: Plant - Plant young vines on an empty bed tile!",
-	BogWorld.Tool.BOOM: "5: Boom - Lets water pass while blocking floating barries",
+	BogWorld.Tool.DIG: "2: Dig - $2 to build a soil tile.",
+	BogWorld.Tool.GATE: "3: Gate - $8 to build a gate, toggling is free.",
+	BogWorld.Tool.PLANT: "4: Plant - $3 per plant.",
+	BogWorld.Tool.BOOM: "5: Boom - $4. Lets water pass while blocking floating barries",
 	BogWorld.Tool.ERASE: "6: ERASE - Remove fixture/vine, or fill a dry channel.",
 	BogWorld.Tool.PUMP: "7; Pump - Click ANY bed tile to pump that bed dry! Close any gates leading water into the beds before draining."
 }
@@ -23,6 +23,7 @@ var sim_speed := 1
 @onready var btn_pause: Button = $HUD/SimControls/BtnPause
 @onready var btn_1x: Button = $HUD/SimControls/Btn1x
 @onready var btn_4x: Button = $HUD/SimControls/Btn4x
+@onready var btn_pump_upgrade: Button = $Actions/BtnPumpUpgrade
 
 func _ready() -> void:
 	board.bind_world(world)
@@ -42,18 +43,24 @@ func _ready() -> void:
 	btn_1x.pressed.connect(func(): sim_speed = 1)
 	btn_4x.pressed.connect(func(): sim_speed = 4)
 	_update_inspector()
+	btn_pump_upgrade.pressed.connect(_on_pump_upgrade_pressed)
+	_update_status()
 
 func _on_cell_pressed(cell: Vector2i) -> void:
 	if _active_tool != BogWorld.Tool.INSPECT:
 		var reason := world.apply_tool(_active_tool, cell)
 		tool_status.text = "Tile updated!" if reason.is_empty() else reason
 	
+	_update_status()
 	_update_inspector()
 
 func _on_tool_selected(item_index: int) -> void:
 	_active_tool = tool_picker.get_item_id(item_index)
 	tool_status.text = str(TOOL_HINTS[_active_tool])
 	board.set_preview_tool(_active_tool)
+	
+	if _active_tool == BogWorld.Tool.PUMP and world.pump_upgraded:
+		tool_status.text = "7: Smart pump - Automatically closes adjacent gates before pumping water out of beds"
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -78,11 +85,7 @@ func _process(delta: float) -> void:
 	
 	_sim_accumulator = minf(_sim_accumulator, BogWorld.TICK_SECONDS)
 	if steps > 0:
-		score_label.text = "Harvest: %d / 30\nLost: %d   Loose: %d" % [
-			world.berries_collected,
-			world.berries_lost,
-			world.berries.size()
-		]
+		_update_status()
 		_update_inspector()
 		board.queue_redraw()
 	board.advance_visuals(delta * float(sim_speed))
@@ -116,3 +119,25 @@ func _update_inspector() -> void:
 		world.water[i],
 		crop_status
 	]
+
+func _on_pump_upgrade_pressed() -> void:
+	var reason := world.buy_pump_upgrade()
+	tool_status.text = "Smart pump installed!" if reason.is_empty() else reason
+	_update_status()
+	board.queue_redraw()
+
+func _update_status() -> void:
+	score_label.text = "Cash: $%d\nHarvest: %d / 30\nLost: %d   Loose: %d" % [
+		world.money,
+		world.berries_collected,
+		world.berries_lost,
+		world.berries.size()
+	]
+	
+	btn_pump_upgrade.disabled = world.pump_upgraded or world.money < BogWorld.PUMP_UPGRADE_COST
+	btn_pump_upgrade.text = (
+		"Smart pump installed"
+		if world.pump_upgraded
+		else "Smart pump ($%d)" % BogWorld.PUMP_UPGRADE_COST
+	)
+ 

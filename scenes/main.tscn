@@ -89,3 +89,18 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.8392157, 0.8745098, 0.78431374, 1)
 text = "Click a cell to inspect it!"
 autowrap_mode = 3
+
+[node name="Actions" type="HBoxContainer" parent="." unique_id=2087064921]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 594.0
+offset_right = 776.0
+offset_bottom = 632.0
+theme_override_constants/separation = 8
+
+[node name="BtnPumpUpgrade" type="Button" parent="Actions" unique_id=440256705]
+custom_minimum_size = Vector2(0, 37)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Automatically closes adjacent sluice gates before pumping water out! A heidi special! "
+text = "Smart pump ($60)"

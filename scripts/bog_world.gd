@@ -25,10 +25,20 @@ const DIRECTIONS: Array[Vector2i] = [
 	Vector2i.UP
 ]
 
+const STARTING_CASH := 50
+const BERRY_SALE_PRICE := 5 
+const PUMP_UPGRADE_COST := 60
+
 enum Ground { SOIL, LEVEE, CHANNEL, BED }
 enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR, BOOM }
 enum Vine { NONE, YOUNG, RIPE }
 enum Tool { INSPECT, DIG, GATE, PLANT, BOOM, ERASE, PUMP }
+const BUILD_COSTS := {
+	Tool.DIG: 2,
+	Tool.GATE: 8,
+	Tool.PLANT: 3,
+	Tool.BOOM: 4,
+}
 
 const LEGEND := {
 	".": [Ground.SOIL,     Fixture.NONE,        Vine.NONE],
@@ -74,6 +84,8 @@ var berries: Array[Vector2i] = []
 var berries_collected := 0
 var berries_lost := 0
 var berry_tick := 0
+var money := STARTING_CASH
+var pump_upgraded := false
 
 func _init() -> void:
 	var count := WIDTH * HEIGHT
@@ -110,7 +122,7 @@ static func index_of(cell: Vector2i) -> int:
 	assert(in_bounds(cell), "Invalid cell: %s" % [cell])
 	return cell.y * WIDTH + cell.x
 
-func tool_error(tool: int, cell: Vector2i) -> String:
+func _placement_error(tool: int, cell: Vector2i) -> String:
 	if not in_bounds(cell):
 		return "Youre outside the board."
 	if tool == Tool.INSPECT:
@@ -157,6 +169,8 @@ func apply_tool(tool: int, cell: Vector2i) -> String:
 	if not reason.is_empty():
 		return reason
 	
+	var price := tool_price(tool, cell)
+	
 	var i := index_of(cell)
 	match tool:
 		Tool.DIG:
@@ -184,6 +198,7 @@ func apply_tool(tool: int, cell: Vector2i) -> String:
 		Tool.PUMP:
 			pump_bed(cell)
 	
+	money -= price
 	return ""
  
 func blocks_water(i: int) -> bool:
@@ -258,17 +273,28 @@ func step_water() -> void:
 func pump_bed(start: Vector2i) -> void:
 	var queue: Array[Vector2i] = [start]
 	var visited := {start: true}
-	var idx := 0
-	while idx < queue.size():
-		var c := queue[idx]
-		idx += 1
-		water[index_of(c)] = 0.0
-		for dir in DIRECTIONS:
-			var n := c + dir
-			if in_bounds(n) and not visited.has(n) and ground[index_of(n)] == Ground.BED:
-				visited[n] = true
-				queue.append(n)
-
+	var cursor := 0
+	
+	while cursor < queue.size():
+		var cell := queue[cursor]
+		cursor += 1
+		
+		water[index_of(cell)] = 0.0
+		
+		for direction in DIRECTIONS:
+			var neighbor := cell + direction
+			if not in_bounds(neighbor):
+				continue
+			
+			var neighbor_i := index_of(neighbor)
+			
+			if ground[neighbor_i] == Ground.BED:
+				if not visited.has(neighbor):
+					visited[neighbor] = true
+					queue.append(neighbor)
+			
+			elif pump_upgraded and fixtures[neighbor_i] == Fixture.GATE_OPEN:
+				fixtures[neighbor_i] = Fixture.GATE_CLOSED
 func step_crops() -> void:
 	for i in range(WIDTH * HEIGHT):
 		if vines[i] == Vine.NONE:
@@ -321,9 +347,42 @@ func step_berries() -> void:
 		var dest_i := index_of(next_cell)
 		if fixtures[dest_i] == Fixture.COLLECTOR:
 			berries_collected += 1
+			money += BERRY_SALE_PRICE
 		elif fixtures[dest_i] == Fixture.DRAIN:
 			berries_lost += 1
 		else:
 			next_berries.append(next_cell)
 	
 	berries = next_berries
+
+func tool_price(tool: int, cell: Vector2i) -> int:
+	if not in_bounds(cell):
+		return 0
+	
+	if tool == Tool.GATE:
+		var fixture := fixtures[index_of(cell)]
+		if fixture == Fixture.GATE_OPEN or fixture == Fixture.GATE_CLOSED:
+			return 0
+	
+	return int(BUILD_COSTS.get(tool, 0))
+
+func tool_error(tool: int, cell: Vector2i) -> String:
+	var reason := _placement_error(tool, cell)
+	if not reason.is_empty():
+		return reason
+	
+	var price := tool_price(tool, cell)
+	if money < price:
+		return "Need $%d; you have %d." % [price, money]
+	
+	return ""
+
+func buy_pump_upgrade() -> String:
+	if pump_upgraded:
+		return "Smart pump is already installed."
+	if money < PUMP_UPGRADE_COST:
+		return "The smart pump costs $%d." % PUMP_UPGRADE_COST
+	
+	money -= PUMP_UPGRADE_COST
+	pump_upgraded = true
+	return ""
