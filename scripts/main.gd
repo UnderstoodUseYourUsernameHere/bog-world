@@ -10,10 +10,14 @@ const TOOL_HINTS := {
 	BogWorld.Tool.PUMP: "7; Pump - Click ANY bed tile to pump that bed dry! Close any gates leading water into the beds before draining."
 }
 
+enum RunState { PLAYING, WON, LOST, SANDBOX }
+
 var world := BogWorld.new()
 var _active_tool: int = BogWorld.Tool.INSPECT
 var _sim_accumulator := 0.0
 var sim_speed := 1
+var run_state: RunState = RunState.PLAYING
+var season_left := BogWorld.SEASON_SECONDS
 
 @onready var board: BogBoard = $BogBoard
 @onready var inspect_label: Label = $HUD/Inspect
@@ -25,7 +29,17 @@ var sim_speed := 1
 @onready var btn_4x: Button = $HUD/SimControls/Btn4x
 @onready var btn_pump_upgrade: Button = $Actions/BtnPumpUpgrade
 
+@onready var btn_restart: Button = $Actions/BtnRestart
+@onready var end_overlay: Control = $EndOverlay
+@onready var result_title: Label = $EndOverlay/Center/Panel/Margin/Content/ResultTitle
+@onready var result_stats: Label = $EndOverlay/Center/Panel/Margin/Content/ResultStats
+@onready var result_restart: Button = $EndOverlay/Center/Panel/Margin/Content/BtnRestart
+@onready var result_sandbox: Button = $EndOverlay/Center/Panel/Margin/Content/BtnSandbox
+
 func _ready() -> void:
+	if _run_has_ended():
+		return
+	
 	board.bind_world(world)
 	board.cell_pressed.connect(_on_cell_pressed)
 	tool_picker.add_item("1. Inspect", BogWorld.Tool.INSPECT)
@@ -39,14 +53,21 @@ func _ready() -> void:
 	tool_picker.select(0)
 	tool_picker.item_selected.connect(_on_tool_selected)
 	_on_tool_selected(0)
-	btn_pause.pressed.connect(func(): sim_speed = 0)
-	btn_1x.pressed.connect(func(): sim_speed = 1)
-	btn_4x.pressed.connect(func(): sim_speed = 4)
+	btn_pause.pressed.connect(_set_sim_speed.bind(0))
+	btn_1x.pressed.connect(_set_sim_speed.bind(1))
+	btn_4x.pressed.connect(_set_sim_speed.bind(4))
 	_update_inspector()
 	btn_pump_upgrade.pressed.connect(_on_pump_upgrade_pressed)
+	btn_restart.pressed.connect(_restart_run)
+	result_restart.pressed.connect(_restart_run)
+	result_sandbox.pressed.connect(_continue_sandbox)
+	end_overlay.hide()
 	_update_status()
 
 func _on_cell_pressed(cell: Vector2i) -> void:
+	if _run_has_ended():
+		return
+	
 	if _active_tool != BogWorld.Tool.INSPECT:
 		var reason := world.apply_tool(_active_tool, cell)
 		tool_status.text = "Tile updated!" if reason.is_empty() else reason
@@ -55,6 +76,8 @@ func _on_cell_pressed(cell: Vector2i) -> void:
 	_update_inspector()
 
 func _on_tool_selected(item_index: int) -> void:
+	if _run_has_ended():
+		return
 	_active_tool = tool_picker.get_item_id(item_index)
 	tool_status.text = str(TOOL_HINTS[_active_tool])
 	board.set_preview_tool(_active_tool)
@@ -63,6 +86,9 @@ func _on_tool_selected(item_index: int) -> void:
 		tool_status.text = "7: Smart pump - Automatically closes adjacent gates before pumping water out of beds"
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _run_has_ended():
+		return
+	
 	if event is InputEventKey and event.pressed and not event.echo:
 		var idx := int(event.keycode) - int(KEY_1)
 		if idx >= 0 and idx < tool_picker.item_count:
@@ -70,25 +96,47 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_tool_selected(idx)
 
 func _process(delta: float) -> void:
-	_sim_accumulator += delta * sim_speed
+	if _run_has_ended() or sim_speed == 0:
+		return
+	
+	_sim_accumulator += delta * float(sim_speed)
 	
 	var steps := 0
 	while _sim_accumulator >= BogWorld.TICK_SECONDS and steps < 24:
 		_sim_accumulator -= BogWorld.TICK_SECONDS
+		
 		world.step_water()
 		world.step_crops()
+		
 		world.berry_tick += 1
 		if world.berry_tick >= BogWorld.BERRY_STEP_TICKS:
 			world.berry_tick = 0
 			world.step_berries()
+		
 		steps += 1
+		
+		if run_state == RunState.PLAYING:
+			season_left = maxf(0.0, season_left - BogWorld.TICK_SECONDS)
+			
+			if world.berries_collected >= BogWorld.HARVEST_QUOTA:
+				_finish_run(true)
+			elif season_left <= 0.0:
+				_finish_run(false)
+		
+		if _run_has_ended():
+			_sim_accumulator = 0.0
+			break
 	
 	_sim_accumulator = minf(_sim_accumulator, BogWorld.TICK_SECONDS)
+	
 	if steps > 0:
 		_update_status()
 		_update_inspector()
 		board.queue_redraw()
+	
 	board.advance_visuals(delta * float(sim_speed))
+	
+	
 
 func _update_inspector() -> void:
 	var cell := board.selected_cell
@@ -121,23 +169,95 @@ func _update_inspector() -> void:
 	]
 
 func _on_pump_upgrade_pressed() -> void:
+	if _run_has_ended():
+		return
+	
 	var reason := world.buy_pump_upgrade()
 	tool_status.text = "Smart pump installed!" if reason.is_empty() else reason
 	_update_status()
 	board.queue_redraw()
 
 func _update_status() -> void:
-	score_label.text = "Cash: $%d\nHarvest: %d / 30\nLost: %d   Loose: %d" % [
-		world.money,
+	var time_text := "--" if run_state == RunState.SANDBOX else _format_time(season_left)
+	score_label.text =  "Harvest: %d  /  %d\nCash: $%d   Time: %s\nLost: %d  Loose: %d" % [
 		world.berries_collected,
+		BogWorld.HARVEST_QUOTA,
+		world.money,
+		time_text,
 		world.berries_lost,
 		world.berries.size()
 	]
 	
-	btn_pump_upgrade.disabled = world.pump_upgraded or world.money < BogWorld.PUMP_UPGRADE_COST
+	var ended := _run_has_ended()
+	
+	tool_picker.disabled = ended
+	btn_pause.disabled = ended
+	btn_1x.disabled = ended 
+	btn_4x.disabled = ended
+	
+	btn_pause.text = "Paused" if sim_speed == 0 else "Pause"
+	btn_1x.text = "[1x]" if sim_speed == 1 else "1x"
+	btn_4x.text = "[4x]" if sim_speed == 4 else "4x"
+	
+	btn_pump_upgrade.disabled = (
+		ended 
+		or world.pump_upgraded
+		or world.money < BogWorld.PUMP_UPGRADE_COST
+	)
 	btn_pump_upgrade.text = (
 		"Smart pump installed"
 		if world.pump_upgraded
 		else "Smart pump ($%d)" % BogWorld.PUMP_UPGRADE_COST
 	)
- 
+
+func _run_has_ended() -> bool:
+	return run_state == RunState.WON or run_state == RunState.LOST
+
+func _set_sim_speed(speed: int) -> void:
+	if _run_has_ended():
+		return 
+	
+	sim_speed = speed
+	if speed == 0:
+		_sim_accumulator = 0.0
+	
+	_update_status()
+
+func _format_time(value: float) -> String:
+	var seconds := ceili(maxf(0.0, value))
+	var minutes := floori(float(seconds) / 60.0)
+	return "%d:%02d" % [minutes, seconds % 60]
+
+func _finish_run(won: bool) -> void:
+	if _run_has_ended():
+		return
+	
+	run_state = RunState.WON if won else RunState.LOST
+	sim_speed = 0
+	
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board.hovered_cell = BogWorld.NO_CELL
+	board.queue_redraw()
+	
+	result_title.text = "Harvest quota met!" if won else "Season over"
+	result_stats.text = "Collected: %d  /  %d\nLost: %d\nCash: $%d\nTime remaining: %s" % [
+		world.berries_collected,
+		BogWorld.HARVEST_QUOTA,
+		world.berries_lost,
+		world.money,
+		_format_time(season_left)
+	]
+	end_overlay.show()
+	_update_status()
+
+func _continue_sandbox() -> void:
+	run_state = RunState.SANDBOX
+	_sim_accumulator = 0.0
+	board.mouse_filter = Control.MOUSE_FILTER_STOP
+	end_overlay.hide()
+	
+	_set_sim_speed(1)
+	tool_status.text = "Sandbox: no deadliness! Just keep growing... growing... The farm must grow"
+
+func _restart_run() -> void:
+	get_tree().reload_current_scene()

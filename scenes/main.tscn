@@ -104,3 +104,70 @@ layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Automatically closes adjacent sluice gates before pumping water out! A heidi special! "
 text = "Smart pump ($60)"
+
+[node name="BtnRestart" type="Button" parent="Actions" unique_id=1761192707]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "New season"
+
+[node name="EndOverlay" type="Control" parent="." unique_id=890648873]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Shade" type="ColorRect" parent="EndOverlay" unique_id=480790438]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+color = Color(0.03137255, 0.07450981, 0.05882353, 0.9019608)
+
+[node name="Center" type="CenterContainer" parent="EndOverlay" unique_id=366674069]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="EndOverlay/Center" unique_id=1092570811]
+custom_minimum_size = Vector2(440, 0)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="EndOverlay/Center/Panel" unique_id=2092743869]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 24
+
+[node name="Content" type="VBoxContainer" parent="EndOverlay/Center/Panel/Margin" unique_id=54564693]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ResultTitle" type="Label" parent="EndOverlay/Center/Panel/Margin/Content" unique_id=1881739514]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "Season complete!"
+horizontal_alignment = 1
+
+[node name="ResultStats" type="Label" parent="EndOverlay/Center/Panel/Margin/Content" unique_id=263833407]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Results"
+horizontal_alignment = 1
+
+[node name="BtnRestart" type="Button" parent="EndOverlay/Center/Panel/Margin/Content" unique_id=1253921886]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Start a new season"
+
+[node name="BtnSandbox" type="Button" parent="EndOverlay/Center/Panel/Margin/Content" unique_id=1936605803]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Continue in sandbox?"
