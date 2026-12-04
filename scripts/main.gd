@@ -25,6 +25,8 @@ var season_left := BogWorld.SEASON_SECONDS
 @onready var tool_picker: OptionButton = $HUD/ToolPicker
 @onready var tool_status: Label = $HUD/ToolStatus
 @onready var btn_pause: Button = $HUD/SimControls/BtnPause
+@onready var btn_save: Button = $Actions/BtnSave
+@onready var btn_load: Button = $Actions/BtnLoad
 @onready var btn_1x: Button = $HUD/SimControls/Btn1x
 @onready var btn_4x: Button = $HUD/SimControls/Btn4x
 @onready var btn_pump_upgrade: Button = $Actions/BtnPumpUpgrade
@@ -59,6 +61,8 @@ func _ready() -> void:
 	_update_inspector()
 	btn_pump_upgrade.pressed.connect(_on_pump_upgrade_pressed)
 	btn_restart.pressed.connect(_restart_run)
+	btn_save.pressed.connect(_on_save_pressed)
+	btn_load.pressed.connect(_on_load_pressed)
 	result_restart.pressed.connect(_restart_run)
 	result_sandbox.pressed.connect(_continue_sandbox)
 	end_overlay.hide()
@@ -190,6 +194,8 @@ func _update_status() -> void:
 	
 	var ended := _run_has_ended()
 	
+	btn_save.disabled = ended
+	btn_load.disabled = ended 
 	tool_picker.disabled = ended
 	btn_pause.disabled = ended
 	btn_1x.disabled = ended 
@@ -261,3 +267,50 @@ func _continue_sandbox() -> void:
 
 func _restart_run() -> void:
 	get_tree().reload_current_scene()
+
+func _on_save_pressed() -> void:
+	if _run_has_ended():
+		return
+	
+	var reason := BogSave.write_run(
+		world,
+		season_left,
+		run_state == RunState.SANDBOX
+	)
+	tool_status.text = "Run saved" if reason.is_empty() else reason
+
+func _on_load_pressed() -> void:
+	if _run_has_ended():
+		return
+	
+	var loaded := BogSave.read_run()
+	if loaded.has("error"):
+		tool_status.text = str(loaded["error"])
+		return
+	
+	world = loaded["world"]
+	season_left = float(loaded["season_left"])
+	run_state = RunState.SANDBOX if bool(loaded["sandbox"]) else RunState.PLAYING
+	
+	sim_speed = 0
+	_sim_accumulator = 0.0
+	
+	board.selected_cell = BogWorld.NO_CELL
+	board.hovered_cell = BogWorld.NO_CELL
+	board.mouse_filter = Control.MOUSE_FILTER_STOP
+	board.bind_world(world)
+	end_overlay.hide()
+	
+	var inspect_index := tool_picker.get_item_index(BogWorld.Tool.INSPECT)
+	tool_picker.select(inspect_index)
+	_on_tool_selected(inspect_index)
+	
+	_update_status()
+	_update_inspector()
+	tool_status.text = "Loaded and paused! choose eith3r 1x spd or 4x"
+	
+	if run_state == RunState.PLAYING:
+		if world.berries_collected >= BogWorld.HARVEST_QUOTA:
+			_finish_run(true)
+		elif season_left <= 0.0:
+			_finish_run(false)

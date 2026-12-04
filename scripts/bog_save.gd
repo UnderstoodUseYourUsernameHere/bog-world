@@ -1,0 +1,166 @@
+class_name BogSave
+extends RefCounted
+
+const SAVE_PATH := "user://bog_save.json"
+const VERSION := 1
+
+const LAYER_RULES := {
+	"ground": [BogWorld.Ground.BED, true],
+	"fixtures": [BogWorld.Fixture.BOOM, true],
+	"vines": [BogWorld.Vine.RIPE, true],
+	"water": [1_000_000.0, false],
+	"vine_age": [BogWorld.GROW_SECONDS + 1.0, false],
+	"submerged_time": [BogWorld.DROWN_SECONDS + 1.0, false]
+}
+
+static func write_run(world: BogWorld, season_left: float, sandbox: bool) -> String:
+	var berry_cells: Array = []
+	for cell in world.berries:
+		berry_cells.append([cell.x, cell.y])
+	
+	var data := {
+		"version": VERSION,
+		"width": BogWorld.WIDTH,
+		"height": BogWorld.HEIGHT,
+		"ground": Array(world.ground),
+		"fixtures": Array(world.fixtures),
+		"vines": Array(world.vines),
+		"water": Array(world.water),
+		"vine_age": Array(world.vine_age),
+		"submerged_time": Array(world.submerged_time),
+		"berries": berry_cells,
+		"berry_tick": world.berry_tick,
+		"berries_collected": world.berries_collected,
+		"berries_lost": world.berries_lost,
+		"money": world.money, 
+		"pump_upgraded": world.pump_upgraded,
+		"season_left": season_left,
+		"sandbox": sandbox,
+	}
+	
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file == null:
+		return "Save failed: %s" % error_string(FileAccess.get_open_error())
+	
+	file.store_string(JSON.stringify(data, "\t", true, true))
+	file.flush()
+	var write_error := file.get_error()
+	file.close()
+	
+	if write_error != OK:
+		return "Save failed: %s" % error_string(write_error)
+	
+	return ""
+
+static func read_run() -> Dictionary:
+	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		return {"error": "No save fioole found"}
+	
+	if file.get_length() > 2_000_000:
+		file.close()
+		return {"error": "Save file is unexpectreddly large?"}
+	
+	var text := file.get_as_text()
+	file.close()
+	
+	var parser := JSON.new()
+	if parser.parse(text) != OK:
+		return {"error": "Save contains invalid JSON"}
+	
+	if typeof(parser.data) != TYPE_DICTIONARY:
+		return {"error": "Invalid save format!"}
+	
+	var data: Dictionary = parser.data
+	
+	if (
+		data.get("version") != VERSION
+		or data.get("width") != BogWorld.WIDTH
+		or data.get("height") != BogWorld.HEIGHT
+	):
+		return {"error": "Save is from an incompatible version or map"}
+	
+	var count := BogWorld.WIDTH * BogWorld.HEIGHT
+	
+	for key: String in LAYER_RULES:
+		var rule: Array = LAYER_RULES[key]
+		var values: Variant = data.get(key)
+		
+		if typeof(values) != TYPE_ARRAY:
+			return {"error": "Missing save layer: %s" % key}
+		if values.size() != count:
+			return {"error": "Invalid value in save_layer: %s" % key}
+		
+		for value: Variant in values:
+			if not _valid_number(value, float(rule[0]), bool(rule[1])):
+				return {"error": "Invalid value in save layer: %s" % key}
+	
+	for key: String in ["money", "berries_collected", "berries_lost"]:
+		if not _valid_number(data.get(key), 1_000_000_000.0, true):
+			return {"error": "Invalid saved counter: %s" % key}
+	
+	if not _valid_number(data.get("berry_tick"), BogWorld.BERRY_STEP_TICKS - 1, true):
+		return {"error": "Invalid saved berry timer"}
+	
+	if not _valid_number(data.get("season_left"), BogWorld.SEASON_SECONDS, false):
+		return {"error": "Invalid saved season timer!"}
+	
+	if typeof(data.get("pump_upgraded")) != TYPE_BOOL:
+		return {"error": "Invalid saved pump state!"}
+	
+	if typeof(data.get("sandbox")) != TYPE_BOOL:
+		return {"error": "Invalid saved session mode"}
+	
+	var raw_berries: Variant = data.get("berries")
+	if typeof(raw_berries) != TYPE_ARRAY:
+		return {"error": "Missing saved berries"}
+	if raw_berries.size() > 10_000:
+		return {"error": "WAY too many saved berries"}
+	
+	var restored_berries: Array[Vector2i] = []
+	for pair: Variant in raw_berries:
+		if typeof(pair) != TYPE_ARRAY:
+			return {"error": "Invalid saved berry position!"}
+		if pair.size() != 2:
+			return {"error": "Invalid saved berry position"}
+		if (
+			not _valid_number(pair[0], BogWorld.WIDTH - 1, true)
+			or not _valid_number(pair[1], BogWorld.HEIGHT - 1, true)
+		):
+			return {"error": "Saved berry is... outside the board?"}
+		
+		restored_berries.append(Vector2i(int(pair[0]), int(pair[1])))
+	
+	var restored := BogWorld.new()
+	restored.ground = PackedByteArray(data["ground"])
+	restored.fixtures = PackedByteArray(data["fixtures"])
+	restored.vines = PackedByteArray(data["vines"])
+	restored.water = PackedFloat32Array(data["water"])
+	restored.vine_age = PackedFloat32Array(data["vine_age"])
+	restored.submerged_time = PackedFloat32Array(data["submerged_time"])
+	
+	restored.berries = restored_berries
+	restored.berry_tick = int(data["berry_tick"])
+	restored.berries_collected = int(data["berries_collected"])
+	restored.berries_lost = int(data["berries_lost"])
+	restored.money = int(data["money"])
+	restored.pump_upgraded = bool(data["pump_upgraded"])
+	
+	restored.outgoing_flow.fill(0.0)
+	
+	return {
+		"world": restored,
+		"season_left": float(data["season_left"]),
+		"sandbox": bool(data["sandbox"])
+	}
+
+static func _valid_number(value: Variant, maximum: float, whole: bool) -> bool:
+	if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+		return false
+	
+	var number := float(value)
+	
+	if not is_finite(number) or number < 0.0 or number > maximum:
+		return false
+	
+	return not whole or number == floorf(number)

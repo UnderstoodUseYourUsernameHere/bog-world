@@ -105,6 +105,18 @@ size_flags_horizontal = 3
 tooltip_text = "Automatically closes adjacent sluice gates before pumping water out! A heidi special! "
 text = "Smart pump ($60)"
 
+[node name="BtnSave" type="Button" parent="Actions" unique_id=1776150150]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Save"
+
+[node name="BtnLoad" type="Button" parent="Actions" unique_id=805117480]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Load"
+
 [node name="BtnRestart" type="Button" parent="Actions" unique_id=1761192707]
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
