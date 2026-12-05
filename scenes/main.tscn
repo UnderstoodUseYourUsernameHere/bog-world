@@ -6,6 +6,9 @@
 
 [sub_resource type="Theme" id="Theme_guycd"]
 default_font = ExtResource("1_sugp2")
+default_font_size = 27
+
+[sub_resource type="Theme" id="Theme_sugp2"]
 
 [node name="Main" type="Control" unique_id=1893108724]
 layout_mode = 3
@@ -101,6 +104,7 @@ offset_left = 8.0
 offset_top = 594.0
 offset_right = 776.0
 offset_bottom = 632.0
+theme = SubResource("Theme_sugp2")
 theme_override_constants/separation = 8
 
 [node name="BtnUpgrades" type="Button" parent="Actions" unique_id=440256705]
@@ -257,6 +261,11 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "Results"
 horizontal_alignment = 1
+
+[node name="BtnNextSeason" type="Button" parent="EndOverlay/Center/Panel/Margin/Content" unique_id=2053814600]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Next season"
 
 [node name="BtnRestart" type="Button" parent="EndOverlay/Center/Panel/Margin/Content" unique_id=1253921886]
 custom_minimum_size = Vector2(0, 40)

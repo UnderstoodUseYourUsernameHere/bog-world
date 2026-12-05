@@ -36,6 +36,7 @@ const AUTO_SLUICE_INTERVAL := 10
 const MAIN_COLLECTOR := Vector2i(20, 9)
 const HARVEST_QUOTA := 30
 const SEASON_SECONDS := 300.0
+const SEASON_BONUS_PER_LEVEL := 25
 
 enum Ground { SOIL, LEVEE, CHANNEL, BED }
 enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR, BOOM, WHEEL_E, WHEEL_S, WHEEL_W, WHEEL_N }
@@ -103,6 +104,10 @@ var expansion_unlocked := false
 var auto_sluice_unlocked := false
 var auto_sluice_enabled := false
 var auto_sluice_tick := 0
+var season_number := 1
+var season_quota := HARVEST_QUOTA
+var total_berries_collected := 0
+var events: Array[Dictionary] = []
 var _water_delta := PackedFloat32Array()
 var _wheel_delta := PackedFloat32Array()
 
@@ -233,7 +238,9 @@ func _placement_error(tool: int, cell: Vector2i) -> String:
 		Tool.BUILD_LEVEE:
 			if not expansion_unlocked:
 				return "Unlock Bog Expansion in Upgrades ($%d)" % EXPANSION_UPGRADE_COST
-			return "" if water[i] <= 0.02 else "drain water before building a leveeeeeee!"
+			if not bare:
+				return "Remove the fixture or vine before building a leveeee"
+			return "" if water[i] <= 0.02 else "Drain this tile before building a leveeeeeeeeee!"
 		Tool.BUILD_COLLECTOR:
 			if not expansion_unlocked:
 				return "Unlock Bog Expansion in Upgrades ($%d)" % EXPANSION_UPGRADE_COST
@@ -284,6 +291,7 @@ func apply_tool(tool: int, cell: Vector2i) -> String:
 			ground[i] = Ground.BED
 		Tool.BUILD_LEVEE:
 			ground[i] = Ground.LEVEE
+			water[i] = 0.0
 		Tool.BUILD_COLLECTOR:
 			fixtures[i] = Fixture.COLLECTOR
 	
@@ -331,7 +339,11 @@ func step_water() -> void:
 					continue
 				
 				if ground[i] == Ground.BED and ground[j] == Ground.SOIL:
-					_water_delta[i] -= minf(water[i] * 0.25, 0.04)
+					var seepage := minf(water[i] * 0.25, 0.04)
+					targets.append(-1)
+					amounts.append(seepage)
+					dir_indices.append(-1)
+					total += seepage
 					continue
 				
 				var difference := my_head - head_at(j)
@@ -351,14 +363,14 @@ func step_water() -> void:
 			for k in range(targets.size()):
 				var moved := amounts[k] * scale
 				_water_delta[i] -= moved
-				_water_delta[targets[k]] += moved
-				outgoing_flow[i * DIRECTIONS.size() + dir_indices[k]] = moved
-	
+				
+				if targets[k] >= 0:
+					_water_delta[targets[k]] += moved
+					outgoing_flow[i * DIRECTIONS.size() + dir_indices[k]] = moved
 	for i in range(count):
 		water[i] = maxf(0.0, water[i] + _water_delta[i])
 	
-	var wheel_delta := PackedFloat32Array()
-	wheel_delta.resize(count)
+	_wheel_delta.fill(0.0)
 	for y in range(HEIGHT):
 		for x in range(WIDTH):
 			var cell := Vector2i(x, y)
@@ -375,12 +387,12 @@ func step_water() -> void:
 			if blocks_water(j) or ground[j] == Ground.SOIL or water[j] >= SOURCE_DEPTH * 1.1:
 				continue
 			var pushed := minf(WHEEL_PUSH, water[i] * 0.35)
-			wheel_delta[i] -= pushed
-			wheel_delta[j] += pushed
+			_wheel_delta[i] -= pushed
+			_wheel_delta[j] += pushed
 			outgoing_flow[i * DIRECTIONS.size() + d_idx] += pushed 
 	
 	for i in range(count):
-		water[i] = maxf(0.0, water[i] + wheel_delta[i])
+		water[i] = maxf(0.0, water[i] + _wheel_delta[i])
 		if fixtures[i] == Fixture.RESERVOIR:
 			water[i] = maxf(water[i], SOURCE_DEPTH)
 		elif fixtures[i] == Fixture.DRAIN:
@@ -442,6 +454,8 @@ func step_crops() -> void:
 
 func step_berries() -> void:
 	var next_berries: Array[Vector2i] = []
+	var collected_at := {}
+	var lost_at := {}
 	for cell in berries:
 		var i := index_of(cell)
 		var next_cell := cell
@@ -464,12 +478,27 @@ func step_berries() -> void:
 		if fixtures[dest_i] == Fixture.COLLECTOR:
 			berries_collected += 1
 			money += BERRY_SALE_PRICE
+			total_berries_collected += 1
+			collected_at[next_cell] = int(collected_at.get(next_cell, 0)) + 1
 		elif fixtures[dest_i] == Fixture.DRAIN:
 			berries_lost += 1
+			lost_at[next_cell] = int(lost_at.get(next_cell, 0)) + 1
 		else:
 			next_berries.append(next_cell)
 	
 	berries = next_berries
+	for c: Vector2i in collected_at:
+		events.append({
+			"cell": c, 
+			"text": "+%d" % (int(collected_at[c]) * BERRY_SALE_PRICE),
+			"color": Color("#ffe27a")
+		})
+	for c: Vector2i in lost_at:
+		events.append({
+			"cell": c,
+			"text": "-%d" % int(lost_at[c]),
+			"color": Color("#ff7b7b")
+		})
 
 func tool_price(tool: int, cell: Vector2i) -> int:
 	if not in_bounds(cell):
@@ -555,18 +584,17 @@ func step_auto_sluice() -> void:
 	for b_cell in berries:
 		berry_cells[index_of(b_cell)] = true
 	
-	var visited := PackedByteArray()
-	visited.resize(WIDTH * HEIGHT)
+	_sluice_visited.fill(0)
 	
 	for start_y in range(HEIGHT):
 		for start_x in range(WIDTH):
 			var start := Vector2i(start_x, start_y)
 			var start_i := index_of(start)
-			if visited[start_i] != 0 or ground[start_i] != Ground.BED:
+			if _sluice_visited[start_i] != 0 or ground[start_i] != Ground.BED:
 				continue
 			
 			var queue: Array[Vector2i] = [start]
-			visited[start_i] = 1
+			_sluice_visited[start_i] = 1
 			var cursor := 0
 			var bed_indices: Array[int] = []
 			var gate_set := {}
@@ -595,8 +623,8 @@ func step_auto_sluice() -> void:
 					if not in_bounds(n):
 						continue
 					var ni := index_of(n)
-					if ground[ni] == Ground.BED and visited[ni] == 0:
-						visited[ni] = 1
+					if ground[ni] == Ground.BED and _sluice_visited[ni] == 0:
+						_sluice_visited[ni] = 1
 						queue.append(n)
 					elif fixtures[ni] == Fixture.GATE_CLOSED or fixtures[ni] == Fixture.GATE_OPEN:
 						gate_set[ni] = true
@@ -615,3 +643,10 @@ func step_auto_sluice() -> void:
 					water[gi] = 0.0
 				for bi in bed_indices:
 					water[bi] = 0.0
+
+func advance_season() -> void:
+	money += SEASON_BONUS_PER_LEVEL * season_number
+	season_number += 1
+	berries_collected = 0
+	berries_lost = 0
+	season_quota += 45 + (season_number - 2) * 20
