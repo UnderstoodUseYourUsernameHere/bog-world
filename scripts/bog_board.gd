@@ -2,6 +2,8 @@ class_name BogBoard
 extends Control
 
 signal cell_pressed(cell: Vector2i)
+signal cell_dragged(cell: Vector2i)
+signal gate_quick_toggled(cell: Vector2i)
 
 const CELL_PX := 32
 const GROUND_COLORS: Array[Color] = [
@@ -16,9 +18,16 @@ var hovered_cell := BogWorld.NO_CELL
 var selected_cell := BogWorld.NO_CELL
 var _preview_tool: int = BogWorld.Tool.INSPECT
 var _visual_time := 0.0
+var _dragging := false
+var _last_drag_cell := BogWorld.NO_CELL
 
 func _ready() -> void:
-	mouse_exited.connect(_set_hover.bind(BogWorld.NO_CELL))
+	mouse_exited.connect(_on_mouse_exited)
+
+func _on_mouse_exited() -> void:
+	_dragging = false
+	_last_drag_cell = BogWorld.NO_CELL
+	_set_hover(BogWorld.NO_CELL)
 
 func bind_world(model: BogWorld) -> void:
 	world = model
@@ -36,20 +45,44 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	
 	if event is InputEventMouseMotion:
-		_set_hover(cell_at_local(event.position))
-	elif event is InputEventMouseButton:
-		if event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
-			return
-		
 		var cell := cell_at_local(event.position)
-		if cell == BogWorld.NO_CELL:
-			return
-		
-		selected_cell = cell
 		_set_hover(cell)
-		cell_pressed.emit(cell)
-		queue_redraw()
-		accept_event()
+		if _dragging:
+			if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+				_dragging = false
+				_last_drag_cell = BogWorld.NO_CELL
+			elif cell != BogWorld.NO_CELL and cell != _last_drag_cell:
+				_last_drag_cell = cell
+				cell_dragged.emit(cell)
+				selected_cell = cell
+				queue_redraw()
+	elif event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if not event.pressed:
+				_dragging = false
+				_last_drag_cell = BogWorld.NO_CELL
+				return
+			
+			var cell := cell_at_local(event.position)
+			if cell == BogWorld.NO_CELL:
+				return
+			
+			_dragging = true
+			_last_drag_cell = cell 
+			selected_cell = cell
+			_set_hover(cell)
+			cell_pressed.emit(cell)
+			queue_redraw()
+		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed: 
+			var cell := cell_at_local(event.position)
+			if cell == BogWorld.NO_CELL:
+				return
+			
+			selected_cell = cell
+			_set_hover(cell)
+			gate_quick_toggled.emit(cell)
+			queue_redraw()
+			accept_event()
 
 func _set_hover(cell: Vector2i) -> void:
 	if cell != hovered_cell:
@@ -167,6 +200,22 @@ func _draw_water_cell(rect: Rect2, cell: Vector2i, i: int) -> void:
 			Color(0.72, 0.91, 0.79, 0.35),
 			1.0, true
 		)
+	
+	var base := i * BogWorld.DIRECTIONS.size()
+	var flow_vec := Vector2(
+		world.outgoing_flow[base + 0] - world.outgoing_flow[base + 1],
+		world.outgoing_flow[base + 2] - world.outgoing_flow[base + 3]
+	)
+	var mag := flow_vec.length()
+	if mag > 0.002:
+		var dir := flow_vec / mag
+		var perp := Vector2(-dir.y, dir.x)
+		var slide := fmod(_visual_time * 1.4 + float((cell.x + cell.y) % 3) * 0.33, 1.0)
+		var tip := rect.get_center() + dir * (-6.0 + slide * 12.0)
+		var chevron_col := Color(0.86, 0.99, 0.96, clampf(mag * 12.0, 0.20, 0.72))
+		draw_line(tip, tip - dir * 4.5 + perp * 3.5, chevron_col, 1.5, true)
+		draw_line(tip, tip - dir * 4.5 - perp * 3.5, chevron_col, 1.5, true)
+		
  
 func _draw_vine(c: Vector2, i: int) -> void:
 	var vine := world.vines[i]

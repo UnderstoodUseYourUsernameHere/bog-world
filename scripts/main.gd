@@ -16,6 +16,7 @@ var world := BogWorld.new()
 var _active_tool: int = BogWorld.Tool.INSPECT
 var _sim_accumulator := 0.0
 var sim_speed := 1
+var _last_play_speed := 1 
 var run_state: RunState = RunState.PLAYING
 var season_left := BogWorld.SEASON_SECONDS
 
@@ -44,6 +45,8 @@ func _ready() -> void:
 	
 	board.bind_world(world)
 	board.cell_pressed.connect(_on_cell_pressed)
+	board.cell_dragged.connect(_on_cell_dragged)
+	board.gate_quick_toggled.connect(_on_gate_quick_toggled)
 	tool_picker.add_item("1. Inspect", BogWorld.Tool.INSPECT)
 	tool_picker.add_item("2. Dig channel", BogWorld.Tool.DIG)
 	tool_picker.add_item("3. Sluice gate", BogWorld.Tool.GATE)
@@ -67,6 +70,11 @@ func _ready() -> void:
 	result_sandbox.pressed.connect(_continue_sandbox)
 	end_overlay.hide()
 	_update_status()
+	for control: Control in [
+		tool_picker, btn_pause, btn_1x, btn_4x,
+		btn_pump_upgrade, btn_save, btn_load, btn_restart,
+	]:
+		control.focus_mode = Control.FOCUS_NONE
 
 func _on_cell_pressed(cell: Vector2i) -> void:
 	if _run_has_ended():
@@ -90,14 +98,25 @@ func _on_tool_selected(item_index: int) -> void:
 		tool_status.text = "7: Smart pump - Automatically closes adjacent gates before pumping water out of beds"
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	
+	if event.keycode == KEY_R:
+		_restart_run()
+		return
+	
 	if _run_has_ended():
 		return
 	
-	if event is InputEventKey and event.pressed and not event.echo:
-		var idx := int(event.keycode) - int(KEY_1)
-		if idx >= 0 and idx < tool_picker.item_count:
-			tool_picker.select(idx)
-			_on_tool_selected(idx)
+	if event.keycode == KEY_SPACE:
+		_set_sim_speed(_last_play_speed if sim_speed == 0 else 0)
+		return
+	
+	var idx := int(event.keycode) - int(KEY_1)
+	if idx >= 0 and idx < tool_picker.item_count:
+		tool_picker.select(idx)
+		_on_tool_selected(idx)
+	
 
 func _process(delta: float) -> void:
 	if _run_has_ended() or sim_speed == 0:
@@ -224,6 +243,9 @@ func _set_sim_speed(speed: int) -> void:
 		return 
 	
 	sim_speed = speed
+	if speed > 0:
+		_last_play_speed = speed
+	
 	if speed == 0:
 		_sim_accumulator = 0.0
 	
@@ -314,3 +336,27 @@ func _on_load_pressed() -> void:
 			_finish_run(true)
 		elif season_left <= 0.0:
 			_finish_run(false)
+
+func _on_cell_dragged(cell: Vector2i) -> void:
+	if _run_has_ended():
+		return
+	
+	if _active_tool in [BogWorld.Tool.DIG, BogWorld.Tool.PLANT, BogWorld.Tool.BOOM, BogWorld.Tool.ERASE]:
+		var reason := world.apply_tool(_active_tool, cell)
+		if reason.is_empty():
+			tool_status.text = "Tile updated!"
+	
+	_update_status()
+	_update_inspector()
+
+func _on_gate_quick_toggled(cell: Vector2i) -> void:
+	if _run_has_ended():
+		return
+	
+	var fixture := world.fixtures[BogWorld.index_of(cell)]
+	if fixture == BogWorld.Fixture.GATE_CLOSED or fixture == BogWorld.Fixture.GATE_OPEN:
+		world.apply_tool(BogWorld.Tool.GATE, cell)
+		tool_status.text = "Gate toggled!"
+	
+	_update_status()
+	_update_inspector()
