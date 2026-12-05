@@ -38,7 +38,7 @@ const HARVEST_QUOTA := 30
 const SEASON_SECONDS := 300.0
 
 enum Ground { SOIL, LEVEE, CHANNEL, BED }
-enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR, BOOM, WHEEL_E, WHEEL_S, WHEEL_W, WHEEL_N, WHEEL, BUILD_BED, BUILD_LEVEE, BUILD_COLLECTORN }
+enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR, BOOM, WHEEL_E, WHEEL_S, WHEEL_W, WHEEL_N }
 enum Vine { NONE, YOUNG, RIPE }
 enum Tool { INSPECT, DIG, GATE, PLANT, BOOM, ERASE, PUMP, WHEEL, BUILD_BED, BUILD_LEVEE, BUILD_COLLECTOR }
 const BUILD_COSTS := {
@@ -103,6 +103,14 @@ var expansion_unlocked := false
 var auto_sluice_unlocked := false
 var auto_sluice_enabled := false
 var auto_sluice_tick := 0
+var _water_delta := PackedFloat32Array()
+var _wheel_delta := PackedFloat32Array()
+
+var _flow_targets: Array[int] = []
+var _flow_amounts: Array[float] = []
+var _flow_directions: Array[int] = []
+
+var _sluice_visited := PackedByteArray()
 
 func _init() -> void:
 	var count := WIDTH * HEIGHT
@@ -113,6 +121,9 @@ func _init() -> void:
 	outgoing_flow.resize(count * DIRECTIONS.size())
 	vine_age.resize(count)
 	submerged_time.resize(count)
+	_water_delta.resize(count)
+	_wheel_delta.resize(count)
+	_sluice_visited.resize(count)
 	
 	assert(LAYOUT.size() == HEIGHT, "Wrong number of map rows.")
 	for y in range(HEIGHT):
@@ -247,6 +258,7 @@ func apply_tool(tool: int, cell: Vector2i) -> String:
 				fixtures[i] = Fixture.GATE_OPEN
 			else:
 				fixtures[i] = Fixture.GATE_CLOSED
+				water[i] = 0.0
 		Tool.PLANT:
 			vines[i] = Vine.YOUNG
 			vine_age[i] = 0.0
@@ -349,7 +361,9 @@ func step_water() -> void:
 		for x in range(WIDTH):
 			var cell := Vector2i(x, y)
 			var i := index_of(cell)
-			if not is_wheel(fixtures[i] or water[i] <= 0.02):
+			if not is_wheel(fixtures[i]):
+				continue
+			if water[i] <= 0.02:
 				continue
 			var d_idx := wheel_dir_index(fixtures[i])
 			var front := cell + DIRECTIONS[d_idx]
@@ -584,11 +598,18 @@ func step_auto_sluice() -> void:
 						queue.append(n)
 					elif fixtures[ni] == Fixture.GATE_CLOSED or fixtures[ni] == Fixture.GATE_OPEN:
 						gate_set[ni] = true
+						if berry_cells.has(ni):
+							loose_count += 1
 			if gate_set.is_empty():
 				continue
 			
 			if ripe_count > 0 and young_count == 0:
 				for gi: int in gate_set:
+					fixtures[gi] = Fixture.GATE_OPEN
+			
+			elif ripe_count == 0 and wet_count > 0 and loose_count == 0:
+				for gi: int in gate_set:
 					fixtures[gi] = Fixture.GATE_CLOSED
+					water[gi] = 0.0
 				for bi in bed_indices:
 					water[bi] = 0.0

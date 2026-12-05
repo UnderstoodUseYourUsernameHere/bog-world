@@ -6,7 +6,7 @@ const VERSION := 1
 
 const LAYER_RULES := {
 	"ground": [BogWorld.Ground.BED, true],
-	"fixtures": [BogWorld.Fixture.BOOM, true],
+	"fixtures": [BogWorld.Fixture.WHEEL_N, true],
 	"vines": [BogWorld.Vine.RIPE, true],
 	"water": [1_000_000.0, false],
 	"vine_age": [BogWorld.GROW_SECONDS + 1.0, false],
@@ -34,6 +34,10 @@ static func write_run(world: BogWorld, season_left: float, sandbox: bool) -> Str
 		"berries_lost": world.berries_lost,
 		"money": world.money, 
 		"pump_upgraded": world.pump_upgraded,
+		"wheel_unlocked": world.wheel_unlocked,
+		"expansion_unlocked": world.expansion_unlocked,
+		"auto_sluice_unlocked": world.auto_sluice_unlocked,
+		"auto_sluice_enabled": world.auto_sluice_enabled,
 		"season_left": season_left,
 		"sandbox": sandbox,
 	}

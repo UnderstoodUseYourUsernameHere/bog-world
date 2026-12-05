@@ -93,7 +93,9 @@ func _ready() -> void:
 	_update_status()
 	for control: Control in [
 		tool_picker, btn_pause, btn_1x, btn_4x,
-		btn_pump_upgrade, btn_save, btn_load, btn_restart,
+		btn_upgrades, btn_upgrade_pump, btn_upgrade_wheel,
+		btn_upgrade_expand, btn_upgrade_auto, btn_close_upgrades,
+		btn_save, btn_load, btn_restart, result_restart, result_sandbox,
 	]:
 		control.focus_mode = Control.FOCUS_NONE
 
@@ -129,12 +131,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _run_has_ended():
 		return
 	
+	if event.keycode == KEY_ESCAPE and upgrade_overlay.visible:
+		upgrade_overlay.hide()
+		return
+	if event.keycode == KEY_U:
+		_toggle_upgrades()
+		return
+	
 	if event.keycode == KEY_SPACE:
 		_set_sim_speed(_last_play_speed if sim_speed == 0 else 0)
 		return
 	
-	var idx := int(event.keycode) - int(KEY_1)
-	if idx >= 0 and idx < tool_picker.item_count:
+	var idx := 9 if event.keycode == KEY_0 else int(event.keycode) - int(KEY_1)
+	if idx >= 0 and idx < mini(10, tool_picker.item_count):
 		tool_picker.select(idx)
 		_on_tool_selected(idx)
 	
@@ -157,6 +166,7 @@ func _process(delta: float) -> void:
 			world.berry_tick = 0
 			world.step_berries()
 		
+		world.step_auto_sluice()
 		steps += 1
 		
 		if run_state == RunState.PLAYING:
@@ -212,14 +222,74 @@ func _update_inspector() -> void:
 		crop_status
 	]
 
-func _on_pump_upgrade_pressed() -> void:
+func _toggle_upgrades() -> void:
 	if _run_has_ended():
 		return
-	
-	var reason := world.buy_pump_upgrade()
-	tool_status.text = "Smart pump installed!" if reason.is_empty() else reason
+	upgrade_overlay.visible = not upgrade_overlay.visible
+	_update_upgrades_ui()
+
+func _apply_upgrades_result(reason: String, success_msg: String) -> void:
+	tool_status.text = success_msg if reason.is_empty() else reason
 	_update_status()
 	board.queue_redraw()
+
+func _on_buy_pump() -> void:
+	if _run_has_ended():
+		return
+	_apply_upgrades_result(world.buy_pump_upgrade(), "Smart pump installed!")
+
+func _on_buy_wheel() -> void:
+	if _run_has_ended():
+		return
+	_apply_upgrades_result(world.buy_wheel_upgrade(), "Paddle Wheel unlocked (Key 8)!")
+
+func _on_buy_expand() -> void:
+	if _run_has_ended():
+		return
+	_apply_upgrades_result(world.buy_expansion_upgrade(), "Bog Expansion unlocked (Keys 9, 0, Collector + Remodel)!")
+
+func _on_buy_or_toggle_auto() -> void:
+	if _run_has_ended():
+		return
+	if world.auto_sluice_unlocked:
+		world.auto_sluice_enabled = not world.auto_sluice_enabled
+		tool_status.text = 'Auto-Sluice ONNN' if world.auto_sluice_enabled else "Auto-Sluice off :("
+		_update_status()
+		return
+	_apply_upgrades_result(world.buy_auto_sluice_upgrade(), "Auto-Sluice installed and ON!")
+
+func _update_upgrades_ui() -> void:
+	upgrade_cash.text = "Cash: $%d" % world.money
+	
+	btn_upgrade_pump.disabled = world.pump_upgraded or world.money < BogWorld.PUMP_UPGRADE_COST
+	btn_upgrade_pump.text = (
+		"[OWNED] Smart Pump - Auto-closes bed gates when pumping"
+		if world.pump_upgraded
+		else "Smart Pump ($%d) - Auto closes bed getas when pumping" % BogWorld.PUMP_UPGRADE_COST
+	)
+	
+	btn_upgrade_wheel.disabled = world.wheel_unlocked or world.money < BogWorld.WHEEL_UPGRADE_COST
+	btn_upgrade_wheel.text = (
+		"[OWNED] Paddle Wheel - Key 8 ($10), click to roatet"
+		if world.wheel_unlocked
+		else "Paddle Wheel ($%d) - Unlocks directional current boosters" % BogWorld.WHEEL_UPGRADE_COST
+	)
+	btn_upgrade_expand.disabled = world.expansion_unlocked or world.money < BogWorld.EXPANSION_UPGRADE_COST
+	btn_upgrade_expand.text = (
+		"[OWNED] Bog Expansion - You get to build beds, levees, collectors, and remodeling, im not telling you what remodelling means!"
+		if world.expansion_unlocked
+		else "Bog Expansion ($%d) - Build new beds, levees, collectors," % BogWorld.EXPANSION_UPGRADE_COST
+	)
+	if world.auto_sluice_unlocked:
+		btn_upgrade_auto.disabled = false
+		btn_upgrade_auto.text = (
+			"Auto-Sluice: OIN - Click to pause automation"
+			if world.auto_sluice_enabled
+			else "Auto-Sluice: OFF - Click to resume automation" 
+		)
+	else:
+		btn_upgrade_auto.disabled = world.money < BogWorld.AUTO_SLUICE_UPGRADE_COST
+		btn_upgrade_auto.text = "Auto-Sluice ($%d) - Auto harvest & auto drain riope beds" % BogWorld.AUTO_SLUICE_UPGRADE_COST
 
 func _update_status() -> void:
 	var time_text := "--" if run_state == RunState.SANDBOX else _format_time(season_left)
@@ -245,16 +315,9 @@ func _update_status() -> void:
 	btn_1x.text = "[1x]" if sim_speed == 1 else "1x"
 	btn_4x.text = "[4x]" if sim_speed == 4 else "4x"
 	
-	btn_pump_upgrade.disabled = (
-		ended 
-		or world.pump_upgraded
-		or world.money < BogWorld.PUMP_UPGRADE_COST
-	)
-	btn_pump_upgrade.text = (
-		"Smart pump installed"
-		if world.pump_upgraded
-		else "Smart pump ($%d)" % BogWorld.PUMP_UPGRADE_COST
-	)
+	btn_upgrades.disabled = ended 
+	btn_upgrades.text = "Upgrades (!)" if (not ended and world.has_affordable_upgrade()) else "Upgrades"
+	_update_upgrades_ui()
 
 func _run_has_ended() -> bool:
 	return run_state == RunState.WON or run_state == RunState.LOST
@@ -296,6 +359,7 @@ func _finish_run(won: bool) -> void:
 		world.money,
 		_format_time(season_left)
 	]
+	upgrade_overlay.hide()
 	end_overlay.show()
 	_update_status()
 
@@ -362,7 +426,7 @@ func _on_cell_dragged(cell: Vector2i) -> void:
 	if _run_has_ended():
 		return
 	
-	if _active_tool in [BogWorld.Tool.DIG, BogWorld.Tool.PLANT, BogWorld.Tool.BOOM, BogWorld.Tool.ERASE]:
+	if _active_tool in [BogWorld.Tool.DIG, BogWorld.Tool.PLANT, BogWorld.Tool.BOOM, BogWorld.Tool.ERASE, BogWorld.Tool.BUILD_BED, BogWorld.Tool.BUILD_LEVEE]:
 		var reason := world.apply_tool(_active_tool, cell)
 		if reason.is_empty():
 			tool_status.text = "Tile updated!"

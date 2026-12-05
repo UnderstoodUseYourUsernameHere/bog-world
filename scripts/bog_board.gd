@@ -53,8 +53,8 @@ func _gui_input(event: InputEvent) -> void:
 				_last_drag_cell = BogWorld.NO_CELL
 			elif cell != BogWorld.NO_CELL and cell != _last_drag_cell:
 				_last_drag_cell = cell
-				cell_dragged.emit(cell)
 				selected_cell = cell
+				cell_dragged.emit(cell)
 				queue_redraw()
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -254,14 +254,14 @@ func _draw_vine(c: Vector2, i: int) -> void:
 	var track_color := ring_color
 	track_color.a = 0.22
 	
-	draw_arc(c, 12.5, -PI * 0.5, PI * 1.5, 32, track_color, 1.5, true)
+	draw_arc(c, 12.5, -PI * 0.5, PI * 1.5, 24, track_color, 1.5, true)
 	
 	if progress > 0.005:
 		draw_arc(
 			c, 12.5,
 			-PI * 0.5,
 			-PI * 0.5 + TAU * progress,
-			32, ring_color, 2.0, true
+			16, ring_color, 2.0, true
 		)
 	
 	if flooded:
@@ -274,7 +274,7 @@ func _draw_fixture(c: Vector2, i: int, fixture: int) -> void:
 		BogWorld.Fixture.RESERVOIR:
 			draw_circle(c, 12.0, Color("#193c42"))
 			draw_circle(c, 9.0, Color("#65c9cf"))
-			draw_arc(c, 11.0, 0.0, TAU, 28, Color("#b3e4d7"), 2.0, true)
+			draw_arc(c, 11.0, 0.0, TAU, 18, Color("#b3e4d7"), 2.0, true)
 			draw_line(c + Vector2(-4, -2), c + Vector2(4, -2), Color("#e0fff2"), 2.0)
 		
 		BogWorld.Fixture.DRAIN:
@@ -318,7 +318,7 @@ func _draw_fixture(c: Vector2, i: int, fixture: int) -> void:
 			var spin := _visual_time * 5.0 if world.water[i] > 0.02 else 0.0
 			
 			draw_circle(c, 11.5, Color("#263d42"))
-			draw_arc(c, 11.5, 0.0, TAU, 24, Color("#98d1d6"), 2.0, true)
+			draw_arc(c, 11.5, 0.0, TAU, 16, Color("#98d1d6"), 2.0, true)
 			
 			for blade in range(4):
 				var angle := spin + float(blade) * (PI * 0.5)
@@ -328,7 +328,7 @@ func _draw_fixture(c: Vector2, i: int, fixture: int) -> void:
 			var tip := c + dir * 9.0
 			draw_line(c - dir * 5.0, tip, Color("#e4fff8"), 2.5, true)
 			draw_line(tip, tip - dir * 4.5 + perp * 4.0, Color("#e4fff8"), 2.2, true)
-			draw_line(tip, tip - dir * 4.5 - perp * 4.0, Color("e4fff8"), 2.2, true)
+			draw_line(tip, tip - dir * 4.5 - perp * 4.0, Color("#e4fff8"), 2.2, true)
 			
 
 func _draw_loose_berry(cell: Vector2i, slot: int) -> void:
