@@ -147,7 +147,6 @@ static func in_bounds(cell: Vector2i) -> bool:
 	return cell.x >= 0 and cell.x < WIDTH and cell.y >= 0 and cell.y < HEIGHT
 
 static func index_of(cell: Vector2i) -> int:
-	assert(in_bounds(cell), "Invalid cell: %s" % [cell])
 	return cell.y * WIDTH + cell.x
 
 static func is_border(cell: Vector2i) -> bool:
@@ -234,7 +233,7 @@ func _placement_error(tool: int, cell: Vector2i) -> String:
 		Tool.BUILD_LEVEE:
 			if not expansion_unlocked:
 				return "Unlock Bog Expansion in Upgrades ($%d)" % EXPANSION_UPGRADE_COST
-			return "" if tile_ground == Ground.SOIL and bare else "Build levees on bare soil."
+			return "" if water[i] <= 0.02 else "drain water before building a leveeeeeee!"
 		Tool.BUILD_COLLECTOR:
 			if not expansion_unlocked:
 				return "Unlock Bog Expansion in Upgrades ($%d)" % EXPANSION_UPGRADE_COST
@@ -302,8 +301,7 @@ func is_flooded(i: int) -> bool:
 
 func step_water() -> void:
 	var count := WIDTH * HEIGHT
-	var delta := PackedFloat32Array()
-	delta.resize(count)
+	_water_delta.fill(0.0)
 	outgoing_flow.fill(0.0)
 	
 	var targets: Array[int] = []
@@ -332,6 +330,10 @@ func step_water() -> void:
 				if blocks_water(j):
 					continue
 				
+				if ground[i] == Ground.BED and ground[j] == Ground.SOIL:
+					_water_delta[i] -= minf(water[i] * 0.25, 0.04)
+					continue
+				
 				var difference := my_head - head_at(j)
 				if difference <= MIN_FLOW:
 					continue
@@ -348,12 +350,12 @@ func step_water() -> void:
 			var scale := 1.0 if total <= water[i] else water[i] / total
 			for k in range(targets.size()):
 				var moved := amounts[k] * scale
-				delta[i] -= moved
-				delta[targets[k]] += moved
+				_water_delta[i] -= moved
+				_water_delta[targets[k]] += moved
 				outgoing_flow[i * DIRECTIONS.size() + dir_indices[k]] = moved
 	
 	for i in range(count):
-		water[i] = maxf(0.0, water[i] + delta[i])
+		water[i] = maxf(0.0, water[i] + _water_delta[i])
 	
 	var wheel_delta := PackedFloat32Array()
 	wheel_delta.resize(count)
