@@ -28,18 +28,28 @@ const DIRECTIONS: Array[Vector2i] = [
 const STARTING_CASH := 50
 const BERRY_SALE_PRICE := 5 
 const PUMP_UPGRADE_COST := 60
+const WHEEL_UPGRADE_COST := 75
+const EXPANSION_UPGRADE_COST := 90
+const AUTO_SLUICE_UPGRADE_COST := 120
+const WHEEL_PUSH := 0.12
+const AUTO_SLUICE_INTERVAL := 10
+const MAIN_COLLECTOR := Vector2i(20, 9)
 const HARVEST_QUOTA := 30
 const SEASON_SECONDS := 300.0
 
 enum Ground { SOIL, LEVEE, CHANNEL, BED }
-enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR, BOOM }
+enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR, BOOM, WHEEL_E, WHEEL_S, WHEEL_W, WHEEL_N, WHEEL, BUILD_BED, BUILD_LEVEE, BUILD_COLLECTORN }
 enum Vine { NONE, YOUNG, RIPE }
-enum Tool { INSPECT, DIG, GATE, PLANT, BOOM, ERASE, PUMP }
+enum Tool { INSPECT, DIG, GATE, PLANT, BOOM, ERASE, PUMP, WHEEL, BUILD_BED, BUILD_LEVEE, BUILD_COLLECTOR }
 const BUILD_COSTS := {
 	Tool.DIG: 2,
 	Tool.GATE: 8,
 	Tool.PLANT: 3,
 	Tool.BOOM: 4,
+	Tool.WHEEL: 10,
+	Tool.BUILD_BED: 6,
+	Tool.BUILD_LEVEE: 2,
+	Tool.BUILD_COLLECTOR: 35
 }
 
 const LEGEND := {
@@ -88,6 +98,11 @@ var berries_lost := 0
 var berry_tick := 0
 var money := STARTING_CASH
 var pump_upgraded := false
+var wheel_unlocked := false
+var expansion_unlocked := false
+var auto_sluice_unlocked := false
+var auto_sluice_enabled := false
+var auto_sluice_tick := 0
 
 func _init() -> void:
 	var count := WIDTH * HEIGHT
@@ -124,23 +139,53 @@ static func index_of(cell: Vector2i) -> int:
 	assert(in_bounds(cell), "Invalid cell: %s" % [cell])
 	return cell.y * WIDTH + cell.x
 
+static func is_border(cell: Vector2i) -> bool:
+	return cell.x == 0 or cell.x == WIDTH - 1 or cell.y == 0 or cell.y == HEIGHT - 1
+
+static func is_wheel(fixture: int) -> bool:
+	return fixture >= Fixture.WHEEL_E and fixture <= Fixture.WHEEL_N
+
+static func wheel_dir_index(fixture: int) -> int:
+	match fixture:
+		Fixture.WHEEL_E: return 0
+		Fixture.WHEEL_W: return 1
+		Fixture.WHEEL_S: return 2
+		Fixture.WHEEL_N: return 3
+	return -1
+
+static func next_wheel(fixture: int) -> int:
+	match fixture:
+		Fixture.WHEEL_E: return Fixture.WHEEL_S
+		Fixture.WHEEL_S: return Fixture.WHEEL_W
+		Fixture.WHEEL_W: return Fixture.WHEEL_N
+		_: return Fixture.WHEEL_E
+
 func _placement_error(tool: int, cell: Vector2i) -> String:
 	if not in_bounds(cell):
 		return "Youre outside the board."
 	if tool == Tool.INSPECT:
 		return ""
+	if is_border(cell):
+		return "Map border is fixed."
 	
 	var i := index_of(cell)
 	var tile_ground := ground[i]
 	var fixture := fixtures[i]
 	var bare := fixture == Fixture.NONE and vines[i] == Vine.NONE
 	
-	if tile_ground == Ground.LEVEE:
-		return "Levees are fixed."
-	
 	match fixture:
-		Fixture.RESERVOIR, Fixture.DRAIN, Fixture.COLLECTOR:
-			return "That fixtures fixed!"
+		Fixture.RESERVOIR, Fixture.DRAIN:
+			return "That fixture is fixed!"
+		Fixture.COLLECTOR:
+			if cell == MAIN_COLLECTOR:
+				return "The main collector is fixed!"
+			if tool != Tool.ERASE:
+				return "There is already a collector here!"
+	
+	if tile_ground == Ground.LEVEE:
+		if tool == Tool.ERASE and expansion_unlocked:
+			return ""
+		return "Levees are fixed. (Unlock Bog Expansion to remodel)"
 	
 	match tool:
 		Tool.DIG:
@@ -160,9 +205,29 @@ func _placement_error(tool: int, cell: Vector2i) -> String:
 				return ""
 			if tile_ground == Ground.CHANNEL:
 				return "" if water[i] <= 0.02 else "Cannot fill a wet channel!!!"
+			if tile_ground == Ground.BED and expansion_unlocked:
+				return "" if water[i] <= 0.02 else "Drain this bed before removing it!"
 			return "Nothing to erase here!"
 		Tool.PUMP:
 			return "" if tile_ground == Ground.BED else "Click a bed tile to pump that bed DRY!"
+		Tool.WHEEL:
+			if not wheel_unlocked:
+				return "Unlock Paddle Wheel in Upgrades ($%d)" % WHEEL_UPGRADE_COST
+			if is_wheel(fixture):
+				return ""
+			return "" if tile_ground == Ground.CHANNEL and bare else "Wheels need an EMPTY channel!"
+		Tool.BUILD_BED:
+			if not expansion_unlocked:
+				return "Unlock Bog Expansion in Upgrades ($%d)" % EXPANSION_UPGRADE_COST
+			return "" if tile_ground == Ground.SOIL and bare else "Build beds on bare soil!"
+		Tool.BUILD_LEVEE:
+			if not expansion_unlocked:
+				return "Unlock Bog Expansion in Upgrades ($%d)" % EXPANSION_UPGRADE_COST
+			return "" if tile_ground == Ground.SOIL and bare else "Build levees on bare soil."
+		Tool.BUILD_COLLECTOR:
+			if not expansion_unlocked:
+				return "Unlock Bog Expansion in Upgrades ($%d)" % EXPANSION_UPGRADE_COST
+			return "" if tile_ground == Ground.CHANNEL and bare else "Collectors need an empty channel!"
 
 	return "Unknown tool."
 
@@ -199,6 +264,17 @@ func apply_tool(tool: int, cell: Vector2i) -> String:
 				ground[i] = Ground.SOIL
 		Tool.PUMP:
 			pump_bed(cell)
+		Tool.WHEEL:
+			if is_wheel(fixtures[i]):
+				fixtures[i] = next_wheel(fixtures[i])
+			else:
+				fixtures[i] = Fixture.WHEEL_E
+		Tool.BUILD_BED:
+			ground[i] = Ground.BED
+		Tool.BUILD_LEVEE:
+			ground[i] = Ground.LEVEE
+		Tool.BUILD_COLLECTOR:
+			fixtures[i] = Fixture.COLLECTOR
 	
 	money -= price
 	return ""
@@ -266,11 +342,33 @@ func step_water() -> void:
 	
 	for i in range(count):
 		water[i] = maxf(0.0, water[i] + delta[i])
+	
+	var wheel_delta := PackedFloat32Array()
+	wheel_delta.resize(count)
+	for y in range(HEIGHT):
+		for x in range(WIDTH):
+			var cell := Vector2i(x, y)
+			var i := index_of(cell)
+			if not is_wheel(fixtures[i] or water[i] <= 0.02):
+				continue
+			var d_idx := wheel_dir_index(fixtures[i])
+			var front := cell + DIRECTIONS[d_idx]
+			if not in_bounds(front):
+				continue
+			var j := index_of(front)
+			if blocks_water(j) or ground[j] == Ground.SOIL or water[j] >= SOURCE_DEPTH * 1.1:
+				continue
+			var pushed := minf(WHEEL_PUSH, water[i] * 0.35)
+			wheel_delta[i] -= pushed
+			wheel_delta[j] += pushed
+			outgoing_flow[i * DIRECTIONS.size() + d_idx] += pushed 
+	
+	for i in range(count):
+		water[i] = maxf(0.0, water[i] + wheel_delta[i])
 		if fixtures[i] == Fixture.RESERVOIR:
 			water[i] = maxf(water[i], SOURCE_DEPTH)
 		elif fixtures[i] == Fixture.DRAIN:
 			water[i] = maxf(0.0, water[i] - DRAIN_PER_TICK)
-				
 
 func pump_bed(start: Vector2i) -> void:
 	var queue: Array[Vector2i] = [start]
@@ -366,6 +464,9 @@ func tool_price(tool: int, cell: Vector2i) -> int:
 		if fixture == Fixture.GATE_OPEN or fixture == Fixture.GATE_CLOSED:
 			return 0
 	
+	if tool == Tool.WHEEL and is_wheel(fixtures[index_of(cell)]):
+		return 0
+	
 	return int(BUILD_COSTS.get(tool, 0))
 
 func tool_error(tool: int, cell: Vector2i) -> String:
@@ -388,3 +489,106 @@ func buy_pump_upgrade() -> String:
 	money -= PUMP_UPGRADE_COST
 	pump_upgraded = true
 	return ""
+
+func buy_wheel_upgrade() -> String:
+	if wheel_unlocked:
+		return "Paddle Wheel is already unlocked."
+	if money < WHEEL_UPGRADE_COST:
+		return "Paddle Wheel costs $%d." % WHEEL_UPGRADE_COST
+	money -= WHEEL_UPGRADE_COST
+	wheel_unlocked = true
+	return ""
+
+func buy_expansion_upgrade() -> String:
+	if expansion_unlocked:
+		return "Bog expansion is already unlocked."
+	if money < EXPANSION_UPGRADE_COST:
+		return "Bog Expansion costs $%d" % EXPANSION_UPGRADE_COST
+	money -= EXPANSION_UPGRADE_COST
+	expansion_unlocked = true
+	return ""
+
+func buy_auto_sluice_upgrade() -> String:
+	if auto_sluice_unlocked:
+		return "Auto-Sluice is already installed"
+	if money < AUTO_SLUICE_UPGRADE_COST:
+		return "Auto-Sluice costs $%d." % AUTO_SLUICE_UPGRADE_COST
+	money -= AUTO_SLUICE_UPGRADE_COST
+	auto_sluice_unlocked = true
+	auto_sluice_enabled = true
+	return ""
+
+func has_affordable_upgrade() -> bool:
+	return (
+		(not pump_upgraded and money >= PUMP_UPGRADE_COST)
+		or (not wheel_unlocked and money >= WHEEL_UPGRADE_COST)
+		or (not expansion_unlocked and money >= EXPANSION_UPGRADE_COST)
+		or (not auto_sluice_unlocked and money >= AUTO_SLUICE_UPGRADE_COST)
+	)
+
+func step_auto_sluice() -> void:
+	if not auto_sluice_unlocked or not auto_sluice_enabled:
+		return
+	
+	auto_sluice_tick += 1
+	if auto_sluice_tick < AUTO_SLUICE_INTERVAL:
+		return
+	auto_sluice_tick = 0
+	
+	var berry_cells := {}
+	for b_cell in berries:
+		berry_cells[index_of(b_cell)] = true
+	
+	var visited := PackedByteArray()
+	visited.resize(WIDTH * HEIGHT)
+	
+	for start_y in range(HEIGHT):
+		for start_x in range(WIDTH):
+			var start := Vector2i(start_x, start_y)
+			var start_i := index_of(start)
+			if visited[start_i] != 0 or ground[start_i] != Ground.BED:
+				continue
+			
+			var queue: Array[Vector2i] = [start]
+			visited[start_i] = 1
+			var cursor := 0
+			var bed_indices: Array[int] = []
+			var gate_set := {}
+			var young_count := 0
+			var ripe_count := 0
+			var loose_count := 0
+			var wet_count := 0
+			
+			while cursor < queue.size():
+				var cell := queue[cursor]
+				cursor += 1
+				var ci := index_of(cell)
+				bed_indices.append(ci)
+				
+				if vines[ci] == Vine.YOUNG:
+					young_count += 1
+				elif vines[ci] == Vine.RIPE:
+					ripe_count += 1
+				if berry_cells.has(ci):
+					loose_count += 1
+				if is_flooded(ci):
+					wet_count += 1
+				
+				for dir in DIRECTIONS:
+					var n := cell + dir
+					if not in_bounds(n):
+						continue
+					var ni := index_of(n)
+					if ground[ni] == Ground.BED and visited[ni] == 0:
+						visited[ni] = 1
+						queue.append(n)
+					elif fixtures[ni] == Fixture.GATE_CLOSED or fixtures[ni] == Fixture.GATE_OPEN:
+						gate_set[ni] = true
+			if gate_set.is_empty():
+				continue
+			
+			if ripe_count > 0 and young_count == 0:
+				for gi: int in gate_set:
+					fixtures[gi] = Fixture.GATE_CLOSED
+				for bi in bed_indices:
+					water[bi] = 0.0

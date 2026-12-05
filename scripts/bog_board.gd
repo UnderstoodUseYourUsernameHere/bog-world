@@ -111,7 +111,7 @@ func _draw() -> void:
 			_draw_terrain_cell(rect, cell, world.ground[i])
 			_draw_water_cell(rect, cell, i)
 			_draw_vine(rect.get_center(), i)
-			_draw_fixture(rect.get_center(), world.fixtures[i])
+			_draw_fixture(rect.get_center(), i, world.fixtures[i])
 	
 	var berry_slots := {}
 	for cell: Vector2i in world.berries:
@@ -269,7 +269,7 @@ func _draw_vine(c: Vector2, i: int) -> void:
 		draw_circle(c + Vector2(0, 5), 1.5, Color("#fff1bc"))
 		
 
-func _draw_fixture(c: Vector2, fixture: int) -> void:
+func _draw_fixture(c: Vector2, i: int, fixture: int) -> void:
 	match fixture:
 		BogWorld.Fixture.RESERVOIR:
 			draw_circle(c, 12.0, Color("#193c42"))
@@ -312,6 +312,23 @@ func _draw_fixture(c: Vector2, fixture: int) -> void:
 				draw_circle(c + offset + Vector2(0, 1), 4.5, Color(0, 0, 0, 0.25))
 				draw_circle(c + offset, 3.8, Color("#ef9b4d"), true, -1.0, true)
 				draw_circle(c + offset + Vector2(-1, -1), 1.2, Color("#ffe0a3"))
+		BogWorld.Fixture.WHEEL_E, BogWorld.Fixture.WHEEL_S, BogWorld.Fixture.WHEEL_W, BogWorld.Fixture.WHEEL_N:
+			var dir := Vector2(BogWorld.DIRECTIONS[BogWorld.wheel_dir_index(fixture)])
+			var perp := Vector2(-dir.y, dir.x)
+			var spin := _visual_time * 5.0 if world.water[i] > 0.02 else 0.0
+			
+			draw_circle(c, 11.5, Color("#263d42"))
+			draw_arc(c, 11.5, 0.0, TAU, 24, Color("#98d1d6"), 2.0, true)
+			
+			for blade in range(4):
+				var angle := spin + float(blade) * (PI * 0.5)
+				var spoke := Vector2(cos(angle), sin(angle)) * 8.5
+				draw_line(c - spoke, c + spoke, Color("#c99d66"), 2.0, true)
+			
+			var tip := c + dir * 9.0
+			draw_line(c - dir * 5.0, tip, Color("#e4fff8"), 2.5, true)
+			draw_line(tip, tip - dir * 4.5 + perp * 4.0, Color("#e4fff8"), 2.2, true)
+			draw_line(tip, tip - dir * 4.5 - perp * 4.0, Color("e4fff8"), 2.2, true)
 			
 
 func _draw_loose_berry(cell: Vector2i, slot: int) -> void:

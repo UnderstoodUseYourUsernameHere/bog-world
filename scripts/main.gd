@@ -7,7 +7,11 @@ const TOOL_HINTS := {
 	BogWorld.Tool.PLANT: "4: Plant - $3 per plant.",
 	BogWorld.Tool.BOOM: "5: Boom - $4. Lets water pass while blocking floating barries",
 	BogWorld.Tool.ERASE: "6: ERASE - Remove fixture/vine, or fill a dry channel.",
-	BogWorld.Tool.PUMP: "7; Pump - Click ANY bed tile to pump that bed dry! Close any gates leading water into the beds before draining."
+	BogWorld.Tool.PUMP: "7; Pump - Click ANY bed tile to pump that bed dry! Close any gates leading water into the beds before draining.",
+	BogWorld.Tool.WHEEL: "8: Paddle wheel - $10. Pumps water and berries forward. Click again to rotate for freeeee!",
+	BogWorld.Tool.BUILD_BED: "9: Build Bed - $6, carve new beds for cranBERRIES. (Needs expansion)",
+	BogWorld.Tool.BUILD_LEVEE: "0: Build Levee - $2 on the soil, for your decoration purposes right now. (Needs expansion)",
+	BogWorld.Tool.BUILD_COLLECTOR: "Collector - $35 for placing one on a channel! (Needs expansion)"
 }
 
 enum RunState { PLAYING, WON, LOST, SANDBOX }
@@ -30,7 +34,14 @@ var season_left := BogWorld.SEASON_SECONDS
 @onready var btn_load: Button = $Actions/BtnLoad
 @onready var btn_1x: Button = $HUD/SimControls/Btn1x
 @onready var btn_4x: Button = $HUD/SimControls/Btn4x
-@onready var btn_pump_upgrade: Button = $Actions/BtnPumpUpgrade
+@onready var btn_upgrades: Button = $Actions/BtnUpgrades
+@onready var upgrade_overlay: Control = $UpgradeOverlay
+@onready var upgrade_cash: Label = $UpgradeOverlay/Center/Panel/Margin/Content/UpgradeCash
+@onready var btn_upgrade_pump: Button = $UpgradeOverlay/Center/Panel/Margin/Content/BtnUpgradePump
+@onready var btn_upgrade_wheel: Button = $UpgradeOverlay/Center/Panel/Margin/Content/BtnUpgradeWheel
+@onready var btn_upgrade_expand: Button = $UpgradeOverlay/Center/Panel/Margin/Content/BtnUpgradeExpand
+@onready var btn_upgrade_auto: Button = $UpgradeOverlay/Center/Panel/Margin/Content/BtnUpgradeAuto
+@onready var btn_close_upgrades: Button = $UpgradeOverlay/Center/Panel/Margin/Content/BtnCloseUpgrades
 
 @onready var btn_restart: Button = $Actions/BtnRestart
 @onready var end_overlay: Control = $EndOverlay
@@ -54,6 +65,10 @@ func _ready() -> void:
 	tool_picker.add_item("5. Place boom", BogWorld.Tool.BOOM)
 	tool_picker.add_item("6. Erase", BogWorld.Tool.ERASE)
 	tool_picker.add_item("7. Pump bed", BogWorld.Tool.PUMP)
+	tool_picker.add_item("8. Paddle Wheel ($10)", BogWorld.Tool.WHEEL)
+	tool_picker.add_item("9. Build bed ($6)", BogWorld.Tool.BUILD_BED)
+	tool_picker.add_item("0. Build Levee ($2)", BogWorld.Tool.BUILD_LEVEE)
+	tool_picker.add_item("Collector ($35)", BogWorld.Tool.BUILD_COLLECTOR)
 	
 	tool_picker.select(0)
 	tool_picker.item_selected.connect(_on_tool_selected)
@@ -62,7 +77,13 @@ func _ready() -> void:
 	btn_1x.pressed.connect(_set_sim_speed.bind(1))
 	btn_4x.pressed.connect(_set_sim_speed.bind(4))
 	_update_inspector()
-	btn_pump_upgrade.pressed.connect(_on_pump_upgrade_pressed)
+	btn_upgrades.pressed.connect(_toggle_upgrades)
+	btn_close_upgrades.pressed.connect(upgrade_overlay.hide)
+	btn_upgrade_pump.pressed.connect(_on_buy_pump)
+	btn_upgrade_wheel.pressed.connect(_on_buy_wheel)
+	btn_upgrade_expand.pressed.connect(_on_buy_expand)
+	btn_upgrade_auto.pressed.connect(_on_buy_or_toggle_auto)
+	upgrade_overlay.hide()
 	btn_restart.pressed.connect(_restart_run)
 	btn_save.pressed.connect(_on_save_pressed)
 	btn_load.pressed.connect(_on_load_pressed)
