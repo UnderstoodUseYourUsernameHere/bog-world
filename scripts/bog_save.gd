@@ -115,6 +115,21 @@ static func read_run() -> Dictionary:
 	if typeof(data.get("sandbox")) != TYPE_BOOL:
 		return {"error": "Invalid saved session mode"}
 	
+	var saved_wheel: Variant = data.get("wheel_unlocked", false)
+	var saved_expansion: Variant = data.get("expansion_unlocked", false)
+	var saved_auto_unlocked: Variant= data.get("auto_sluice_unlocked", false)
+	var saved_auto_enabled: Variant = data.get("auto_sluice_enabled", false)
+	if (
+		typeof(saved_wheel) != TYPE_BOOL
+		or typeof(saved_expansion) != TYPE_BOOL
+		or typeof(saved_auto_unlocked) != TYPE_BOOL
+		or typeof(saved_auto_enabled) != TYPE_BOOL
+	):
+		return {"error": "Invalid saved upgrade state!"}
+	
+	if bool(saved_auto_enabled) and not bool(saved_auto_unlocked):
+		return {"error": "Auto-sluice cannot be enabled whuele locked"}
+	
 	var raw_berries: Variant = data.get("berries")
 	if typeof(raw_berries) != TYPE_ARRAY:
 		return {"error": "Missing saved berries"}
@@ -149,6 +164,11 @@ static func read_run() -> Dictionary:
 	restored.berries_lost = int(data["berries_lost"])
 	restored.money = int(data["money"])
 	restored.pump_upgraded = bool(data["pump_upgraded"])
+	
+	restored.wheel_unlocked = bool(saved_wheel)
+	restored.expansion_unlocked = bool(saved_expansion)
+	restored.auto_sluice_unlocked = bool(saved_auto_unlocked)
+	restored.auto_sluice_enabled = bool(saved_auto_enabled)
 	
 	restored.outgoing_flow.fill(0.0)
 	
