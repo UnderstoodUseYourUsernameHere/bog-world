@@ -6,7 +6,7 @@ const VERSION := 1
 
 const LAYER_RULES := {
 	"ground": [BogWorld.Ground.BED, true],
-	"fixtures": [BogWorld.Fixture.WHEEL_N, true],
+	"fixtures": [BogWorld.Fixture.EXPRESS_COLLECTOR, true],
 	"vines": [BogWorld.Vine.RIPE, true],
 	"water": [1_000_000.0, false],
 	"vine_age": [10_000.0 + 1.0, false],
@@ -42,6 +42,7 @@ static func write_run(world: BogWorld, season_left: float, sandbox: bool) -> Str
 		"season_quota": world.season_quota,
 		"total_berries_collected": world.total_berries_collected,
 		"difficulty": world.config.difficulty_id,
+		"built_flags": Array(world.built_flags),
 		"season_left": season_left,
 		"sandbox": sandbox,
 	}
@@ -152,6 +153,13 @@ static func read_run() -> Dictionary:
 	var saved_diff: Variant = data.get("difficulty", "normal")
 	if typeof(saved_diff) != TYPE_STRING or not str(saved_diff) in ["easy", "normal", "hard"]:
 		return {"error": "Invalid saved difficulty!"}
+	var raw_flags: Variant = data.get("built_flags", [])
+	if typeof(raw_flags) != TYPE_ARRAY:
+		return {"error": "Invalid saved build flags!!!!!!!!!!"}
+	if raw_flags.size() == count:
+		for f_val: Variant in raw_flags:
+			if not _valid_number(f_val, 3.0, true):
+				return {"error": "Invalid value in saved build flags"}
 	
 	var raw_berries: Variant = data.get("berries")
 	if typeof(raw_berries) != TYPE_ARRAY:
@@ -194,6 +202,8 @@ static func read_run() -> Dictionary:
 	restored.auto_sluice_enabled = bool(saved_auto_enabled)
 	restored.season_number = int(saved_season)
 	restored.season_quota = int(saved_quota)
+	if raw_flags.size() == count:
+		restored.built_flags = PackedByteArray(raw_flags)
 	
 	restored.outgoing_flow.fill(0.0)
 	

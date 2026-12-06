@@ -270,8 +270,15 @@ func _draw_vine(c: Vector2, i: int) -> void:
 		)
 	
 	if flooded:
-		draw_line(c + Vector2(0, -5), c + Vector2(0, 1), Color("#fff1bc"), 2.5, true)
-		draw_circle(c + Vector2(0, 5), 1.5, Color("#fff1bc"))
+		var warn_color := Color("#fff1bc")
+		if stress >= 0.75:
+			var flash := 0.5 + 0.5 * sin(_visual_time * 16.0)
+			warn_color = Color("#ff8c2b").lerp(Color("#ff3333"), flash)
+			draw_rect(Rect2(c - Vector2(15, 15), Vector2(30, 30)), Color("#ff5522", 0.35 + 0.35 * flash), false, 2.0)
+		elif stress >= 0.5:
+			warn_color = Color("#ff8c2b")
+		draw_line(c + Vector2(0, -5), c + Vector2(0, 1), warn_color, 2.5, true)
+		draw_circle(c + Vector2(0, 5), 1.5, warn_color)
 		
 
 func _draw_fixture(c: Vector2, i: int, fixture: int) -> void:
@@ -302,13 +309,13 @@ func _draw_fixture(c: Vector2, i: int, fixture: int) -> void:
 				draw_line(c + Vector2(0, -9), c + Vector2(0, -6), Color("#e7c48c"), 3.0)
 				draw_line(c + Vector2(0, 6), c + Vector2(0, 9), Color("#e7c48c"), 3.0)
 		
-		BogWorld.Fixture.COLLECTOR:
+		BogWorld.Fixture.COLLECTOR, BogWorld.Fixture.EXPRESS_COLLECTOR:
+			var is_express := fixture == BogWorld.Fixture.EXPRESS_COLLECTOR
 			draw_rect(Rect2(c + Vector2(-11, -8), Vector2(22, 20)), Color(0, 0, 0, 0.25))
-			draw_rect(Rect2(c - Vector2(10, 10), Vector2(20, 20)), Color("#624a2c"))
-			draw_rect(Rect2(c - Vector2(10, 10), Vector2(20, 20)), Color("#edca7f"), false, 2.0)
-			
+			draw_rect(Rect2(c - Vector2(10, 10), Vector2(20, 20)), Color("#7a373f") if is_express else Color("#624a2c"))
+			draw_rect(Rect2(c - Vector2(10, 10), Vector2(20, 20)), Color("#ffe27a") if is_express else Color("#edca7f"), false, 2.0)
 			for offset in [-5, 0, 5]:
-				draw_line(c + Vector2(-8, offset), c + Vector2(8, offset), Color("#ad884b"), 1.5)
+				draw_line(c + Vector2(-8, offset), c + Vector2(8, offset), Color("#e09f5a") if is_express else Color("#ad884b"), 1.5)
 		
 		BogWorld.Fixture.BOOM:
 			draw_line(c + Vector2(-11, 9), c + Vector2(11, -9), Color("#58412d"), 3.0, true)

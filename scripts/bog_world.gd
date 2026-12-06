@@ -39,7 +39,7 @@ const SEASON_SECONDS := 300.0
 const SEASON_BONUS_PER_LEVEL := 25
 
 enum Ground { SOIL, LEVEE, CHANNEL, BED }
-enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR, BOOM, WHEEL_E, WHEEL_S, WHEEL_W, WHEEL_N }
+enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR, BOOM, WHEEL_E, WHEEL_S, WHEEL_W, WHEEL_N, EXPRESS_COLLECTOR }
 enum Vine { NONE, YOUNG, RIPE }
 enum Tool { INSPECT, DIG, GATE, PLANT, BOOM, ERASE, PUMP, WHEEL, BUILD_BED, BUILD_LEVEE, BUILD_COLLECTOR }
 const BUILD_COSTS := {
@@ -117,6 +117,7 @@ var _flow_amounts: Array[float] = []
 var _flow_directions: Array[int] = []
 
 var _sluice_visited := PackedByteArray()
+var built_flags := PackedByteArray()
 
 func _init(cfg: BogConfig = null) -> void:
 	config = cfg if cfg != null else BogConfig.load_preset("normal")
@@ -134,6 +135,7 @@ func _init(cfg: BogConfig = null) -> void:
 	_water_delta.resize(count)
 	_wheel_delta.resize(count)
 	_sluice_visited.resize(count)
+	built_flags.resize(count)
 	
 	assert(LAYOUT.size() == HEIGHT, "Wrong number of map rows.")
 	for y in range(HEIGHT):
@@ -196,7 +198,7 @@ func _placement_error(tool: int, cell: Vector2i) -> String:
 	match fixture:
 		Fixture.RESERVOIR, Fixture.DRAIN:
 			return "That fixture is fixed!"
-		Fixture.COLLECTOR:
+		Fixture.COLLECTOR, Fixture.EXPRESS_COLLECTOR:
 			if cell == MAIN_COLLECTOR:
 				return "The main collector is fixed!"
 			if tool != Tool.ERASE:
@@ -259,32 +261,50 @@ func apply_tool(tool: int, cell: Vector2i) -> String:
 		return reason
 	
 	var price := tool_price(tool, cell)
-	
+	var refund := 0
 	var i := index_of(cell)
+	
 	match tool:
 		Tool.DIG:
 			ground[i] = Ground.CHANNEL
+			built_flags[i] |= 1
 		Tool.GATE:
 			if fixtures[i] == Fixture.GATE_CLOSED:
 				fixtures[i] = Fixture.GATE_OPEN
+			elif fixtures[i] == Fixture.GATE_OPEN:
+				fixtures[i] = Fixture.GATE_CLOSED
+				water[i] = 0.0
 			else:
 				fixtures[i] = Fixture.GATE_CLOSED
 				water[i] = 0.0
+				built_flags[i] |= 2
 		Tool.PLANT:
 			vines[i] = Vine.YOUNG
 			vine_age[i] = 0.0
 			submerged_time[i] = 0.0
+			built_flags[i] |= 2
 		Tool.BOOM:
 			fixtures[i] = Fixture.BOOM
+			built_flags[i] |= 2
 		Tool.ERASE:
+			refund = erase_refund(cell)
 			if fixtures[i] != Fixture.NONE:
 				fixtures[i] = Fixture.NONE
+				built_flags[i] &= ~2
 			elif vines[i] != Vine.NONE:
 				vines[i] = Vine.NONE
 				vine_age[i] = 0.0
 				submerged_time[i] = 0.0
+				built_flags[i] &= ~2
 			else:
 				ground[i] = Ground.SOIL
+				built_flags[i] &= ~2
+			if refund > 0:
+				events.append({
+					"cell": cell,
+					"text": "+$%d" % refund,
+					"color": Color("91d97e")
+				})
 		Tool.PUMP:
 			pump_bed(cell)
 		Tool.WHEEL:
@@ -292,13 +312,17 @@ func apply_tool(tool: int, cell: Vector2i) -> String:
 				fixtures[i] = next_wheel(fixtures[i])
 			else:
 				fixtures[i] = Fixture.WHEEL_E
+				built_flags[i] |= 2
 		Tool.BUILD_BED:
 			ground[i] = Ground.BED
+			built_flags[i]  |= 1
 		Tool.BUILD_LEVEE:
 			ground[i] = Ground.LEVEE
 			water[i] = 0.0
+			built_flags[i] |= 1
 		Tool.BUILD_COLLECTOR:
 			fixtures[i] = Fixture.COLLECTOR
+			built_flags[i] |= 2
 	
 	money -= price
 	return ""
@@ -480,11 +504,12 @@ func step_berries() -> void:
 					next_cell = neighbor
 					
 		var dest_i := index_of(next_cell)
-		if fixtures[dest_i] == Fixture.COLLECTOR:
+		if fixtures[dest_i] == Fixture.COLLECTOR or fixtures[dest_i] == Fixture.EXPRESS_COLLECTOR:
+			var earned := config.express_berry_price if fixtures[dest_i] == Fixture.EXPRESS_COLLECTOR else config.berry_sale_price
 			berries_collected += 1
-			money += config.berry_sale_price
+			money += earned
 			total_berries_collected += 1
-			collected_at[next_cell] = int(collected_at.get(next_cell, 0)) + 1
+			collected_at[next_cell] = int(collected_at.get(next_cell, 0)) + earned
 		elif fixtures[dest_i] == Fixture.DRAIN:
 			berries_lost += 1
 			lost_at[next_cell] = int(lost_at.get(next_cell, 0)) + 1
@@ -495,7 +520,7 @@ func step_berries() -> void:
 	for c: Vector2i in collected_at:
 		events.append({
 			"cell": c, 
-			"text": "+$%d" % (int(collected_at[c]) * BERRY_SALE_PRICE),
+			"text": "+$%d" % int(collected_at[c]),
 			"color": Color("#ffe27a")
 		})
 	for c: Vector2i in lost_at:
@@ -527,6 +552,42 @@ func tool_price(tool: int, cell: Vector2i) -> int:
 		Tool.BUILD_LEVEE: return config.cost_levee
 		Tool.BUILD_COLLECTOR: return config.cost_collector
 		_: return 0
+
+func erase_refund(cell: Vector2i) -> int:
+	if not in_bounds(cell) or is_border(cell):
+		return 0
+	
+	var i := index_of(cell)
+	var flags := built_flags[i]
+	
+	if fixtures[i] != Fixture.NONE:
+		if (flags & 2) == 0:
+			return 0
+		
+		match fixtures[i]:
+			Fixture.GATE_OPEN, Fixture.GATE_CLOSED:
+				return int(config.cost_gate * config.refund_ratio)
+			Fixture.BOOM:
+				return int(config.cost_net * config.refund_ratio)
+			Fixture.WHEEL_E, Fixture.WHEEL_S, Fixture.WHEEL_W, Fixture.WHEEL_N:
+				return int(config.cost_wheel * config.refund_ratio)
+			Fixture.COLLECTOR, Fixture.EXPRESS_COLLECTOR:
+				return int(config.cost_collector * config.refund_ratio)
+			_:
+				return 0
+	
+	if vines[i] != Vine.NONE:
+		return int(config.cost_plant * config.refund_ratio) if (flags & 2) != 0 else 0
+	
+	if (flags & 1) == 0:
+		return 0 
+	match ground[i]:
+		Ground.CHANNEL:
+			return int(config.cost_dig * config.refund_ratio)
+		Ground.BED:
+			return int(config.cost_bed * config.refund_ratio)
+		_:
+			return 0
 
 func tool_error(tool: int, cell: Vector2i) -> String:
 	var reason := _placement_error(tool, cell)
