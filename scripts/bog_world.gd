@@ -14,6 +14,8 @@ const GROW_SECONDS := 25.0
 const DROWN_SECONDS := 20.0
 const BERRIES_PER_VINE := 4
 const BERRY_STEP_TICKS := 4
+const MAX_BERRIES_PER_TILE := 4
+const BERRY_RELEASE_INTERVAL := 5
 
 
 const ELEVATION: Array[float] = [2.5, 99.0, 0.0, 0.35]
@@ -119,6 +121,10 @@ var _flow_directions: Array[int] = []
 
 var _sluice_visited := PackedByteArray()
 var built_flags := PackedByteArray()
+var vine_berries_left := PackedByteArray()
+var berry_ids: Array[int] = []
+var _next_berry_id := 1
+var _release_tick := 0
 
 func _init(cfg: BogConfig = null, p_map_id: String = "twin_beds") -> void:
 	config = cfg if cfg != null else BogConfig.load_preset("normal")
@@ -140,6 +146,7 @@ func _init(cfg: BogConfig = null, p_map_id: String = "twin_beds") -> void:
 	_wheel_delta.resize(count)
 	_sluice_visited.resize(count)
 	built_flags.resize(count)
+	vine_berries_left.resize(count)
 	
 	assert(layout.size() == HEIGHT, "Wrong number of map rows.")
 	for y in range(HEIGHT):
@@ -237,7 +244,11 @@ func _placement_error(tool: int, cell: Vector2i) -> String:
 				return "" if water[i] <= 0.02 else "Drain this bed before removing it!"
 			return "Nothing to erase here!"
 		Tool.PUMP:
-			return "" if tile_ground == Ground.BED else "Click a bed tile to pump that bed DRY!"
+			if tile_ground != Ground.BED:
+				return "Click a bed tile to pump that bed DRY!"
+			if not pump_upgraded and _has_open_bed_gate(cell):
+				return "Close ALL bed gates before pumping! (Or buy the SMART PUMP!)"
+			return ""
 		Tool.WHEEL:
 			if not wheel_unlocked:
 				return "Unlock Paddle Wheel in Upgrades ($%d)" % config.upgrade_wheel_cost
@@ -260,6 +271,26 @@ func _placement_error(tool: int, cell: Vector2i) -> String:
 			return "" if tile_ground == Ground.CHANNEL and bare else "Collectors need an empty channel!"
 
 	return "Unknown tool."
+
+func _has_open_bed_gate(start: Vector2i) -> bool:
+	var queue: Array[Vector2i] = [start]
+	var visited := {start: true}
+	var cursor := 0
+	while cursor < queue.size():
+		var cell := queue[cursor]
+		cursor += 1
+		for dir in DIRECTIONS:
+			var n := cell + dir
+			if not in_bounds(n):
+				continue
+			var ni := index_of(n)
+			if ground[ni] == Ground.BED and not visited.has(n):
+				visited[n] = true
+				queue.append(n)
+			elif fixtures[ni] == Fixture.GATE_OPEN:
+				return true
+	return false
+	
 
 func apply_tool(tool: int, cell: Vector2i) -> String:
 	var reason := tool_error(tool, cell)
@@ -304,7 +335,7 @@ func apply_tool(tool: int, cell: Vector2i) -> String:
 				built_flags[i] &= ~2
 			else:
 				ground[i] = Ground.SOIL
-				built_flags[i] &= ~2
+				built_flags[i] &= ~1
 			if refund > 0:
 				events.append({
 					"cell": cell,
@@ -327,10 +358,10 @@ func apply_tool(tool: int, cell: Vector2i) -> String:
 			water[i] = 0.0
 			built_flags[i] |= 1
 		Tool.BUILD_COLLECTOR:
-			fixtures[i] = Fixture.COLLECTOR
+			fixtures[i] = Fixture.EXPRESS_COLLECTOR
 			built_flags[i] |= 2
 	
-	money -= price
+	money += refund - price
 	return ""
  
 func blocks_water(i: int) -> bool:
@@ -443,6 +474,7 @@ func pump_bed(start: Vector2i) -> void:
 		cursor += 1
 		
 		water[index_of(cell)] = 0.0
+		vine_berries_left[index_of(cell)] = 0
 		
 		for direction in DIRECTIONS:
 			var neighbor := cell + direction
