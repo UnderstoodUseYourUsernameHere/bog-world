@@ -38,6 +38,9 @@ static func write_run(world: BogWorld, season_left: float, sandbox: bool) -> Str
 		"expansion_unlocked": world.expansion_unlocked,
 		"auto_sluice_unlocked": world.auto_sluice_unlocked,
 		"auto_sluice_enabled": world.auto_sluice_enabled,
+		"season_number": world.season_number,
+		"season_quota": world.season_quota,
+		"total_berries_collected": world.total_berries_collected,
 		"season_left": season_left,
 		"sandbox": sandbox,
 	}
@@ -130,6 +133,22 @@ static func read_run() -> Dictionary:
 	if bool(saved_auto_enabled) and not bool(saved_auto_unlocked):
 		return {"error": "Auto-sluice cannot be enabled whuele locked"}
 	
+	var saved_season: Variant = data.get("season_number", 1)
+	var saved_quota: Variant = data.get("season_quota", BogWorld.HARVEST_QUOTA)
+	var saved_total: Variant = data.get(
+		"total_berries_collected",
+		data["berries_collected"]
+	)
+	
+	if not _valid_number(saved_season, 10_000_0, true) or int(saved_season) < 1:
+		return {"error": "Invalid saved season number"}
+	if not _valid_number(saved_quota, 1_000_000_000.0, true) or int(saved_quota) < 1:
+		return {"error": "Invalid saved season quota!"}
+	if not _valid_number(saved_total, 1_000_000_000.0, true):
+		return {"error": "Invalid saved lifetime harvest"}
+	if int(saved_total) < int(data["berries_collected"]):
+		return {"error": "Lifetime harvest cannot be smaller than season harvest bro!"}
+	
 	var raw_berries: Variant = data.get("berries")
 	if typeof(raw_berries) != TYPE_ARRAY:
 		return {"error": "Missing saved berries"}
@@ -169,6 +188,9 @@ static func read_run() -> Dictionary:
 	restored.expansion_unlocked = bool(saved_expansion)
 	restored.auto_sluice_unlocked = bool(saved_auto_unlocked)
 	restored.auto_sluice_enabled = bool(saved_auto_enabled)
+	restored.season_number = int(saved_season)
+	restored.season_quota = int(saved_quota)
+	restored.total_berries_collected = int(saved_total)
 	
 	restored.outgoing_flow.fill(0.0)
 	

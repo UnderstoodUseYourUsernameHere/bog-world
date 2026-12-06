@@ -49,6 +49,7 @@ var season_left := BogWorld.SEASON_SECONDS
 @onready var result_stats: Label = $EndOverlay/Center/Panel/Margin/Content/ResultStats
 @onready var result_restart: Button = $EndOverlay/Center/Panel/Margin/Content/BtnRestart
 @onready var result_sandbox: Button = $EndOverlay/Center/Panel/Margin/Content/BtnSandbox
+@onready var result_next_season: Button = $EndOverlay/Center/Panel/Margin/Content/BtnNextSeason
 
 func _ready() -> void:
 	if _run_has_ended():
@@ -87,6 +88,7 @@ func _ready() -> void:
 	btn_restart.pressed.connect(_restart_run)
 	btn_save.pressed.connect(_on_save_pressed)
 	btn_load.pressed.connect(_on_load_pressed)
+	result_next_season.pressed.connect(_start_next_season)
 	result_restart.pressed.connect(_restart_run)
 	result_sandbox.pressed.connect(_continue_sandbox)
 	end_overlay.hide()
@@ -172,7 +174,7 @@ func _process(delta: float) -> void:
 		if run_state == RunState.PLAYING:
 			season_left = maxf(0.0, season_left - BogWorld.TICK_SECONDS)
 			
-			if world.berries_collected >= BogWorld.HARVEST_QUOTA:
+			if world.berries_collected >= world.season_quota:
 				_finish_run(true)
 			elif season_left <= 0.0:
 				_finish_run(false)
@@ -293,11 +295,13 @@ func _update_upgrades_ui() -> void:
 
 func _update_status() -> void:
 	var time_text := "--" if run_state == RunState.SANDBOX else _format_time(season_left)
-	score_label.text =  "Harvest: %d  /  %d\nCash: $%d   Time: %s\nLost: %d  Loose: %d" % [
+	var mode_tag := "Sandbox" if run_state == RunState.SANDBOX else "Season %d" % world.season_number
+	score_label.text =  "%s: %d  /  %d\nCash: $%d   Time:  %s\nLost: %d   Loose: %d" % [
+		mode_tag,
 		world.berries_collected,
-		BogWorld.HARVEST_QUOTA,
+		world.season_quota,
 		world.money,
-		time_text,
+		time_text, 
 		world.berries_lost,
 		world.berries.size()
 	]
@@ -351,14 +355,28 @@ func _finish_run(won: bool) -> void:
 	board.hovered_cell = BogWorld.NO_CELL
 	board.queue_redraw()
 	
-	result_title.text = "Harvest quota met!" if won else "Season over"
-	result_stats.text = "Collected: %d  /  %d\nLost: %d\nCash: $%d\nTime remaining: %s" % [
+	var bonus := BogWorld.SEASON_BONUS_PER_LEVEL * world.season_number
+	
+	result_title.text = (
+		"Season %d quota met!"
+		if won
+		else "Season %d over"
+	) % world.season_number
+	
+	result_stats.text = "Season harvest: %d  /  %d\nLifetime collected: %d\nLost:  %d  Cash:  $%d\nTime remaining: %s" % [
 		world.berries_collected,
-		BogWorld.HARVEST_QUOTA,
+		world.season_quota,
+		world.total_berries_collected,
 		world.berries_lost,
 		world.money,
 		_format_time(season_left)
 	]
+	result_next_season.visible = won
+	result_next_season.text = "Start Season  %d  (+$%d)" % [
+		world.season_number + 1,
+		bonus
+	]
+	
 	upgrade_overlay.hide()
 	end_overlay.show()
 	_update_status()
@@ -417,7 +435,7 @@ func _on_load_pressed() -> void:
 	tool_status.text = "Loaded and paused! choose eith3r 1x spd or 4x"
 	
 	if run_state == RunState.PLAYING:
-		if world.berries_collected >= BogWorld.HARVEST_QUOTA:
+		if world.berries_collected >= world.season_quota:
 			_finish_run(true)
 		elif season_left <= 0.0:
 			_finish_run(false)
@@ -445,3 +463,21 @@ func _on_gate_quick_toggled(cell: Vector2i) -> void:
 	
 	_update_status()
 	_update_inspector()
+
+func _start_next_season() -> void:
+	if run_state != RunState.WON:
+		return
+	
+	world.advance_season()
+	season_left = BogWorld.SEASON_SECONDS
+	run_state = RunState.PLAYING
+	_sim_accumulator = 0.0
+	
+	board.mouse_filter = Control.MOUSE_FILTER_STOP
+	end_overlay.hide()
+	
+	_set_sim_speed(1)
+	tool_status.text = "Season %d started. Collect %d berries." % [
+		world.season_number,
+		world.season_quota
+	]
