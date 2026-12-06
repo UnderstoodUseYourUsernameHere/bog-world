@@ -21,6 +21,7 @@ var _visual_time := 0.0
 var _dragging := false
 var _last_drag_cell := BogWorld.NO_CELL
 var _popups: Array[Dictionary] = []
+var _berry_visuals: Dictionary = {}
 
 func _ready() -> void:
 	mouse_exited.connect(_on_mouse_exited)
@@ -33,6 +34,7 @@ func _on_mouse_exited() -> void:
 func bind_world(model: BogWorld) -> void:
 	world = model
 	_popups.clear()
+	_berry_visuals.clear()
 	_dragging = false
 	_last_drag_cell = BogWorld.NO_CELL
 	queue_redraw()
@@ -118,10 +120,10 @@ func _draw() -> void:
 			_draw_fixture(rect.get_center(), i, world.fixtures[i])
 	
 	var berry_slots := {}
-	for cell: Vector2i in world.berries:
-		var slot := int(berry_slots.get(cell, 0))
-		berry_slots[cell] = slot + 1
-		_draw_loose_berry(cell, slot)
+	for idx in range(world.berries.size()):
+		var b_id := world.berry_ids[idx]
+		var cell := world.berries[idx]
+		_draw_smooth_berry(b_id, cell, idx)
 	
 	_draw_popups()
 	draw_rect(board_rect.grow(2.0), Color("#77876b"), false, 2.0)
@@ -343,17 +345,24 @@ func _draw_fixture(c: Vector2, i: int, fixture: int) -> void:
 			draw_line(tip, tip - dir * 4.5 - perp * 4.0, Color("#e4fff8"), 2.2, true)
 			
 
-func _draw_loose_berry(cell: Vector2i, slot: int) -> void:
-	var column := slot % 3
-	var row := floori(float(slot) / 3.0) % 3
-	var offset := Vector2((column - 1) * 6.0, (row - 1) * 6.0)
+func _berry_target(b_id: int, cell: Vector2i) -> Vector2:
+	var angle := fmod(float(b_id) * 2.39996, TAU)
+	var radius := 3.0 + float((b_id * 13) % 7)
+	return cell_rect(cell).get_center() + Vector2(cos(angle), sin(angle)) * radius
+
+func _draw_smooth_berry(b_id: int, cell: Vector2i, slot: int) -> void:
+	var target := _berry_target(b_id, cell)
+	var vis: Dictionary = _berry_visuals.get(b_id, {"pos": target, "age": 0.25})
+	var p: Vector2 = vis["pos"]
+	var age := float(vis["age"])
+	var pop := clampf(age / 0.16, 0.25, 1.0)
+	if age >= 0.12 and age < 0.22:
+		pop = 1.15
+	p.y += sin(_visual_time * 3.2 + float(b_id) * 0.9 + float(slot) * 0.3) * 1.3
 	
-	var p := cell_rect(cell).get_center() + offset
-	p.y += sin(_visual_time * 3.0 + slot * 1.7) * 1.2
-	
-	draw_circle(p + Vector2(0, 1.5), 4.3, Color(0, 0, 0, 0.25))
-	draw_circle(p, 3.7, Color("#ed4264"), true, -1.0, true)
-	draw_circle(p + Vector2(-1.0, -1.0), 1.2, Color("#ffd2d9"))
+	draw_circle(p + Vector2(0, 1.5), 4.1 * pop, Color(0, 0, 0, 0.25))
+	draw_circle(p, 3.6 * pop, Color("#ed4264"), true, -1.0, true)
+	draw_circle(p + Vector2(-1.0, -1.0) * pop, 1.1 * pop, Color("#ffd2d9"))
 
 func set_preview_tool(tool: int) -> void:
 	if _preview_tool == tool:
@@ -403,6 +412,23 @@ func advance_visuals(elapsed: float) -> void:
 		return
 	
 	_visual_time += elapsed
+	var active_ids := {}
+	var blend := clampf(elapsed * 11.0, 0.0, 1.0)
+	for idx in range(world.berries.size()):
+		var b_id := world.berry_ids[idx]
+		active_ids[b_id] = true
+		var target := _berry_target(b_id, world.berries[idx])
+		if not _berry_visuals.has(b_id):
+			_berry_visuals[b_id] = {"pos": cell_rect(world.berries[idx]).get_center(), "age": 0.0}
+		var vis: Dictionary = _berry_visuals[b_id]
+		vis["pos"] = (vis["pos"] as Vector2).lerp(target, blend)
+		vis["age"] = float(vis["age"]) + elapsed
+	
+	for key in _berry_visuals.keys():
+		if not active_ids.has(key):
+			_berry_visuals.erase(key)
+			
+	
 	queue_redraw()
 
 func spawn_popup(cell: Vector2i, text: String, color: Color) -> void:

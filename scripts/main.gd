@@ -113,7 +113,8 @@ func _ready() -> void:
 		tool_picker, btn_pause, btn_1x, btn_4x,
 		btn_upgrades, btn_upgrade_pump, btn_upgrade_wheel,
 		btn_upgrade_expand, btn_upgrade_auto, btn_close_upgrades,
-		btn_save, btn_load, btn_restart, result_restart, result_sandbox, btn_normal, btn_hard, btn_easy
+		btn_save, btn_load, btn_restart, result_restart, result_sandbox, btn_normal, btn_hard, btn_easy,
+		result_next_season, map_picker, result_next_map
 	]:
 		control.focus_mode = Control.FOCUS_NONE
 	for idx in range(BogMaps.MAPS.size()):
@@ -195,6 +196,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	board.advance_popups(delta)
+	world.events.clear()
 	if _run_has_ended() or sim_speed == 0:
 		return
 	
@@ -243,7 +245,7 @@ func _process(delta: float) -> void:
 			heard_collect = true
 		else:
 			heard_lost = true
-	world.events.clear()
+
 	
 	if heard_collect:
 		sfx.play("collect", 0.08)
@@ -499,7 +501,6 @@ func _on_load_pressed() -> void:
 	board.hovered_cell = BogWorld.NO_CELL
 	board.mouse_filter = Control.MOUSE_FILTER_STOP
 	board.bind_world(world)
-	season_left = world.config.season_seconds
 	end_overlay.hide()
 	start_overlay.hide()
 	upgrade_overlay.hide()

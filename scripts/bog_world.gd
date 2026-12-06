@@ -491,6 +491,7 @@ func pump_bed(start: Vector2i) -> void:
 			elif pump_upgraded and fixtures[neighbor_i] == Fixture.GATE_OPEN:
 				fixtures[neighbor_i] = Fixture.GATE_CLOSED
 func step_crops() -> void:
+	_release_tick += 1
 	for i in range(WIDTH * HEIGHT):
 		if vines[i] == Vine.NONE:
 			continue
@@ -512,21 +513,32 @@ func step_crops() -> void:
 					submerged_time[i] = 0.0
 		
 		elif vines[i] == Vine.RIPE and is_flooded(i):
-			var cell := Vector2i(i % WIDTH, int(i / WIDTH))
-			for _b in range(config.berries_per_vine):
-				berries.append(cell)
+			vine_berries_left[i] += config.berries_per_vine
 			vines[i] = Vine.YOUNG
 			vine_age[i] = 0.0
 			submerged_time[i] = 0.0
+		
+		if vine_berries_left[i] > 0 and is_flooded(i):
+			if (_release_tick + i * 3) % BERRY_RELEASE_INTERVAL == 0:
+				var cell := Vector2i(i % WIDTH, int(i / WIDTH))
+				berries.append(cell)
+				berry_ids.append(_next_berry_id)
+				_next_berry_id += 1
+				vine_berries_left[i] -= 1
 
 func step_berries() -> void:
 	var next_berries: Array[Vector2i] = []
+	var next_ids: Array[int] = []
+	var tile_counts := {}
 	var collected_at := {}
 	var lost_at := {}
-	for cell in berries:
+	
+	for idx in range(berries.size()):
+		var cell := berries[idx]
+		var b_id := berry_ids[idx]
 		var i := index_of(cell)
 		var next_cell := cell
-		var best_flow := 0.00001
+		var best_score := 0.00001
 		
 		if water[i] > 0.02 and not blocks_water(i):
 			for d_idx in range(DIRECTIONS.size()):
@@ -537,10 +549,21 @@ func step_berries() -> void:
 				if blocks_water(j) or fixtures[j] == Fixture.BOOM:
 					continue
 				var flow := outgoing_flow[i * DIRECTIONS.size() + d_idx]
-				if flow > best_flow:
-					best_flow = flow
+				if flow <= 0.00001:
+					continue
+				var is_exit := (
+					fixtures[j] == Fixture.COLLECTOR
+					or fixtures[j] == Fixture.EXPRESS_COLLECTOR
+					or fixtures[j] == Fixture.DRAIN
+				)
+				var crowding := int(tile_counts.get(neighbor, 0))
+				if not is_exit and crowding >= MAX_BERRIES_PER_TILE:
+					continue
+				var score := (flow / (1.0 + float(crowding) * 0.65)) * randf_range(0.85, 1.15)
+				if score > best_score:
+					best_score = score
 					next_cell = neighbor
-					
+		
 		var dest_i := index_of(next_cell)
 		if fixtures[dest_i] == Fixture.COLLECTOR or fixtures[dest_i] == Fixture.EXPRESS_COLLECTOR:
 			var earned := config.express_berry_price if fixtures[dest_i] == Fixture.EXPRESS_COLLECTOR else config.berry_sale_price
@@ -552,19 +575,22 @@ func step_berries() -> void:
 			berries_lost += 1
 			lost_at[next_cell] = int(lost_at.get(next_cell, 0)) + 1
 		else:
+			tile_counts[next_cell] = int(tile_counts.get(next_cell, 0)) + 1
 			next_berries.append(next_cell)
+			next_ids.append(b_id)
 	
 	berries = next_berries
+	berry_ids = next_ids
 	for c: Vector2i in collected_at:
 		events.append({
-			"cell": c, 
+			"cell": c,
 			"text": "+$%d" % int(collected_at[c]),
 			"color": Color("#ffe27a")
 		})
 	for c: Vector2i in lost_at:
 		events.append({
 			"cell": c,
-			"text": "-%d" % int(lost_at[c]),
+			"text": "-$%d" % int(lost_at[c]),
 			"color": Color("#ff7b7b")
 		})
 
@@ -620,6 +646,8 @@ func erase_refund(cell: Vector2i) -> int:
 	if (flags & 1) == 0:
 		return 0 
 	match ground[i]:
+		Ground.LEVEE:
+			return int(config.cost_levee * config.refund_ratio)
 		Ground.CHANNEL:
 			return int(config.cost_dig * config.refund_ratio)
 		Ground.BED:

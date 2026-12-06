@@ -206,6 +206,10 @@ static func read_run() -> Dictionary:
 	restored.auto_sluice_enabled = bool(saved_auto_enabled)
 	restored.season_number = int(saved_season)
 	restored.season_quota = int(saved_quota)
+	restored.total_berries_collected = int(saved_total)
+	for idx in range(restored_berries.size()):
+		restored.berry_ids.append(idx + 1)
+	restored._next_berry_id = restored_berries.size() + 1
 	if raw_flags.size() == count:
 		restored.built_flags = PackedByteArray(raw_flags)
 	
