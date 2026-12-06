@@ -151,6 +151,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	
 
 func _process(delta: float) -> void:
+	board.advance_popups(delta)
 	if _run_has_ended() or sim_speed == 0:
 		return
 	
@@ -190,7 +191,16 @@ func _process(delta: float) -> void:
 		_update_inspector()
 		board.queue_redraw()
 	
-	board.advance_visuals(delta * float(sim_speed))
+	for event: Dictionary in world.events:
+		board.spawn_popup(
+			event["cell"],
+			str(event["text"]),
+			event["color"]
+		)
+	world.events.clear()
+	
+	if not _run_has_ended():
+		board.advance_visuals(delta * float(sim_speed))
 	
 	
 

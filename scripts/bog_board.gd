@@ -20,6 +20,7 @@ var _preview_tool: int = BogWorld.Tool.INSPECT
 var _visual_time := 0.0
 var _dragging := false
 var _last_drag_cell := BogWorld.NO_CELL
+var _popups: Array[Dictionary] = []
 
 func _ready() -> void:
 	mouse_exited.connect(_on_mouse_exited)
@@ -31,6 +32,9 @@ func _on_mouse_exited() -> void:
 
 func bind_world(model: BogWorld) -> void:
 	world = model
+	_popups.clear()
+	_dragging = false
+	_last_drag_cell = BogWorld.NO_CELL
 	queue_redraw()
 
 static func cell_rect(cell: Vector2i) -> Rect2:
@@ -119,6 +123,7 @@ func _draw() -> void:
 		berry_slots[cell] = slot + 1
 		_draw_loose_berry(cell, slot)
 	
+	_draw_popups()
 	draw_rect(board_rect.grow(2.0), Color("#77876b"), false, 2.0)
 	
 	if selected_cell != BogWorld.NO_CELL:
@@ -369,3 +374,66 @@ func advance_visuals(elapsed: float) -> void:
 	
 	_visual_time += elapsed
 	queue_redraw()
+
+func spawn_popup(cell: Vector2i, text: String, color: Color) -> void:
+	if _popups.size() >= 32:
+		_popups.pop_front()
+	
+	_popups.append({
+		"position": cell_rect(cell).get_center(),
+		"text": text,
+		"color": color,
+		"age": 0.0,
+	})
+	queue_redraw()
+
+func advance_popups(delta: float) -> void:
+	if _popups.is_empty() or delta <= 0.0:
+		return
+	
+	for index in range(_popups.size() - 1, -1, -1):
+		var age := float(_popups[index]["age"]) + delta
+		_popups[index]["age"] = age
+		
+		if age >= 0.95:
+			_popups.remove_at(index)
+	
+	queue_redraw()
+
+func _draw_popups() -> void:
+	var font: Font = get_theme_default_font()
+	
+	for popup: Dictionary in _popups:
+		var age := float(popup["age"])
+		var text := str(popup["text"])
+		var position: Vector2 = popup["position"]
+		var tint: Color = popup["color"]
+		
+		tint.a *= clampf(1.0 - age / 0.95, 0.0, 1.0)
+		position.y -= 8.0 + age * 26.0
+		position.x -= font.get_string_size(
+			text,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			13
+		).x * 0.5
+		
+		draw_string(
+			font,
+			position + Vector2(1, 1),
+			text,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			13,
+			Color(0, 0, 0, tint.a * 0.7)
+			)
+			
+		draw_string(
+			font,
+			position,
+			text,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			13,
+			tint
+		)
