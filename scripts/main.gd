@@ -56,6 +56,10 @@ var sfx: BogAudio
 @onready var result_restart: Button = $EndOverlay/Center/Panel/Margin/Content/BtnRestart
 @onready var result_sandbox: Button = $EndOverlay/Center/Panel/Margin/Content/BtnSandbox
 @onready var result_next_season: Button = $EndOverlay/Center/Panel/Margin/Content/BtnNextSeason
+@onready var map_picker: OptionButton = $StartOverlay/Center/Panel/Margin/Content/MapPicker
+@onready var start_title: Label = $StartOverlay/Center/Panel/Margin/Content/StartTitle
+@onready var start_body: Label = $StartOverlay/Center/Panel/Margin/Content/StartBody
+@onready var result_next_map: Button = $EndOverlay/Center/Panel/Margin/Content/BtnNextMap
 
 func _ready() -> void:
 	if _run_has_ended():
@@ -112,6 +116,13 @@ func _ready() -> void:
 		btn_save, btn_load, btn_restart, result_restart, result_sandbox, btn_normal, btn_hard, btn_easy
 	]:
 		control.focus_mode = Control.FOCUS_NONE
+	for idx in range(BogMaps.MAPS.size()):
+		var m: Dictionary = BogMaps.MAPS[idx]
+		map_picker.add_item(str(m["title"]), idx)
+	map_picker.select(0)
+	map_picker.item_selected.connect(_on_map_selected)
+	_on_map_selected(0)
+	result_next_map.pressed.connect(_start_next_map)
 
 func _on_cell_pressed(cell: Vector2i) -> void:
 	if _run_has_ended():
@@ -153,7 +164,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	
 	if start_overlay.visible:
 		if event.keycode == KEY_ENTER or event.keycode == KEY_SPACE:
-			_on_start_difficulty("normal")
+			_on_start_difficulty(world.config.difficulty_id)
 		return
 	
 	if upgrade_overlay.visible:
@@ -435,6 +446,11 @@ func _finish_run(won: bool) -> void:
 		bonus
 	]
 	
+	var next_id := BogMaps.next_map_id(world.map_id)
+	result_next_map.visible = won and not next_id.is_empty()
+	if result_next_map.visible:
+		result_next_map.text = "Next Map: %s" % BogMaps.get_map(next_id)["title"]
+	
 	sfx.play("win" if won else "lose")
 	upgrade_overlay.hide()
 	end_overlay.show()
@@ -569,7 +585,8 @@ func _close_upgrades() -> void:
 		_update_status()
 
 func _on_start_difficulty(difficulty_id: String) -> void:
-	world = BogWorld.new(BogConfig.load_preset(difficulty_id))
+	var map_id := str(BogMaps.MAPS[map_picker.selected]["id"])
+	world = BogWorld.new(BogConfig.load_preset(difficulty_id), map_id)
 	season_left = world.config.season_seconds
 	run_state = RunState.PLAYING
 	_sim_accumulator = 0.0
@@ -579,4 +596,38 @@ func _on_start_difficulty(difficulty_id: String) -> void:
 	sfx.play("gate")
 	_set_sim_speed(1)
 	_update_inspector()
-	tool_status.text = "%s mode! Goodluckkkk" % world.config.display_name
+	tool_status.text = "%s (%s) started!" % [BogMaps.get_map(map_id)["title"], world.config.display_name]
+
+func _on_map_selected(idx: int) -> void:
+	var m: Dictionary = BogMaps.MAPS[idx]
+	start_title.text = str(m["title"])
+	start_body.text = "%s:\n\"%s\"\n\nHotkeys: 1 - 0 and (-) - Tools | RightClick: Gate  |  Space: Pause  |  U: upgrades  | M: Mute  | R: Restart" % [
+		str(m["speaker"]),
+		str(m["story"])
+	]
+
+func _start_next_map() -> void:
+	var next_id := BogMaps.next_map_id(world.map_id)
+	if run_state != RunState.WON or next_id.is_empty():
+		return
+	
+	var current_diff := world.config.difficulty_id
+	world = BogWorld.new(BogConfig.load_preset(current_diff), next_id)
+	season_left = world.config.season_seconds
+	run_state = RunState.PLAYING
+	_sim_accumulator = 0.0
+	
+	board.selected_cell = BogWorld.NO_CELL
+	board.mouse_filter = Control.MOUSE_FILTER_STOP
+	board.bind_world(world)
+	end_overlay.hide()
+	
+	for idx in range(BogMaps.MAPS.size()):
+		if str(BogMaps.MAPS[idx]["id"]) == next_id:
+			map_picker.select(idx)
+			_on_map_selected(idx)
+			break
+	
+	_set_sim_speed(0)
+	start_overlay.show()
+	

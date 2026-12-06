@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="BogConfig" format=3 uid="uid://bgr1akstiw4nx"]
 
-[ext_resource type="Script" uid="uid://rjgog2ub5y2h" path="res://scripts/bog_config.gd" id="1_s7qoa"]
+[ext_resource type="Script" uid="uid://rjgog2ub5y2h" path="res://scripts/data/bog_config.gd" id="1_s7qoa"]
 
 [resource]
 script = ExtResource("1_s7qoa")

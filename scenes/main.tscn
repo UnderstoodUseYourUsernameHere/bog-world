@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://dmt23f3cyh5mi" path="res://scripts/main.gd" id="1_0wfyh"]
 [ext_resource type="FontFile" uid="uid://dpa0uotuu8ok1" path="res://assets/fonts/ATP-Pleasurize.woff2" id="1_sugp2"]
-[ext_resource type="Script" uid="uid://bqs0bcwcttywb" path="res://scripts/bog_board.gd" id="2_sugp2"]
+[ext_resource type="Script" uid="uid://bqs0bcwcttywb" path="res://scripts/map/bog_board.gd" id="2_sugp2"]
 
 [sub_resource type="Theme" id="Theme_guycd"]
 default_font = ExtResource("1_sugp2")
@@ -280,6 +280,11 @@ custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 text = "Continue in sandbox?"
 
+[node name="BtnNextMap" type="Button" parent="EndOverlay/Center/Panel/Margin/Content" unique_id=1358245942]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Next Map!"
+
 [node name="StartOverlay" type="Control" parent="." unique_id=2025370273]
 layout_mode = 1
 anchors_preset = 15
@@ -363,3 +368,7 @@ text = "Hard!"
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Easy!"
+
+[node name="MapPicker" type="OptionButton" parent="StartOverlay/Center/Panel/Margin/Content" unique_id=1320986284]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2

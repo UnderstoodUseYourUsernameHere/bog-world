@@ -19,6 +19,7 @@ static func write_run(world: BogWorld, season_left: float, sandbox: bool) -> Str
 		berry_cells.append([cell.x, cell.y])
 	
 	var data := {
+		"map_id": world.map_id,
 		"version": VERSION,
 		"width": BogWorld.WIDTH,
 		"height": BogWorld.HEIGHT,
@@ -153,6 +154,9 @@ static func read_run() -> Dictionary:
 	var saved_diff: Variant = data.get("difficulty", "normal")
 	if typeof(saved_diff) != TYPE_STRING or not str(saved_diff) in ["easy", "normal", "hard"]:
 		return {"error": "Invalid saved difficulty!"}
+	var saved_map: Variant = data.get("map_id", "twin_beds")
+	if typeof(saved_map) != TYPE_STRING:
+		return {"error": "Invalid saved map ID!"}
 	var raw_flags: Variant = data.get("built_flags", [])
 	if typeof(raw_flags) != TYPE_ARRAY:
 		return {"error": "Invalid saved build flags!!!!!!!!!!"}
@@ -181,7 +185,7 @@ static func read_run() -> Dictionary:
 		
 		restored_berries.append(Vector2i(int(pair[0]), int(pair[1])))
 	
-	var restored := BogWorld.new(BogConfig.load_preset(str(saved_diff)))
+	var restored := BogWorld.new(BogConfig.load_preset(str(saved_diff)), str(saved_map))
 	restored.ground = PackedByteArray(data["ground"])
 	restored.fixtures = PackedByteArray(data["fixtures"])
 	restored.vines = PackedByteArray(data["vines"])

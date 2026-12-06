@@ -33,7 +33,6 @@ const EXPANSION_UPGRADE_COST := 90
 const AUTO_SLUICE_UPGRADE_COST := 120
 const WHEEL_PUSH := 0.12
 const AUTO_SLUICE_INTERVAL := 10
-const MAIN_COLLECTOR := Vector2i(20, 9)
 const HARVEST_QUOTA := 30
 const SEASON_SECONDS := 300.0
 const SEASON_BONUS_PER_LEVEL := 25
@@ -109,6 +108,8 @@ var season_quota := HARVEST_QUOTA
 var total_berries_collected := 0
 var events: Array[Dictionary] = []
 var config: BogConfig
+var map_id: String = "twin_beds"
+var fixed_collectors: Dictionary = {}
 var _water_delta := PackedFloat32Array()
 var _wheel_delta := PackedFloat32Array()
 
@@ -119,10 +120,13 @@ var _flow_directions: Array[int] = []
 var _sluice_visited := PackedByteArray()
 var built_flags := PackedByteArray()
 
-func _init(cfg: BogConfig = null) -> void:
+func _init(cfg: BogConfig = null, p_map_id: String = "twin_beds") -> void:
 	config = cfg if cfg != null else BogConfig.load_preset("normal")
+	map_id = p_map_id
+	var map_data := BogMaps.get_map(map_id)
+	var layout: Array = map_data["layout"]
 	money = config.starting_cash
-	season_quota = config.starting_quota
+	season_quota = config.starting_quota + int(map_data.get("quota_offset", 0))
 	
 	var count := WIDTH * HEIGHT
 	ground.resize(count)
@@ -137,9 +141,9 @@ func _init(cfg: BogConfig = null) -> void:
 	_sluice_visited.resize(count)
 	built_flags.resize(count)
 	
-	assert(LAYOUT.size() == HEIGHT, "Wrong number of map rows.")
+	assert(layout.size() == HEIGHT, "Wrong number of map rows.")
 	for y in range(HEIGHT):
-		var row := LAYOUT[y]
+		var row: String = layout[y]
 		assert(row.length() == WIDTH, "Wrong width on map row %d!" % y)
 		
 		for x in range(WIDTH):
@@ -150,6 +154,8 @@ func _init(cfg: BogConfig = null) -> void:
 			ground[i] = int(tile[0])
 			fixtures[i] = int(tile[1])
 			vines[i] = int(tile[2])
+			if fixtures[i] == Fixture.COLLECTOR:
+				fixed_collectors[Vector2i(x, y)] = true
 	
 	for i in range(count):
 		if fixtures[i] == Fixture.RESERVOIR:
@@ -199,7 +205,7 @@ func _placement_error(tool: int, cell: Vector2i) -> String:
 		Fixture.RESERVOIR, Fixture.DRAIN:
 			return "That fixture is fixed!"
 		Fixture.COLLECTOR, Fixture.EXPRESS_COLLECTOR:
-			if cell == MAIN_COLLECTOR:
+			if fixed_collectors.has(cell):
 				return "The main collector is fixed!"
 			if tool != Tool.ERASE:
 				return "There is already a collector here!"
