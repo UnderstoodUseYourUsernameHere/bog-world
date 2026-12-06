@@ -108,6 +108,7 @@ var season_number := 1
 var season_quota := HARVEST_QUOTA
 var total_berries_collected := 0
 var events: Array[Dictionary] = []
+var config: BogConfig
 var _water_delta := PackedFloat32Array()
 var _wheel_delta := PackedFloat32Array()
 
@@ -117,7 +118,11 @@ var _flow_directions: Array[int] = []
 
 var _sluice_visited := PackedByteArray()
 
-func _init() -> void:
+func _init(cfg: BogConfig = null) -> void:
+	config = cfg if cfg != null else BogConfig.load_preset("normal")
+	money = config.starting_cash
+	season_quota = config.starting_quota
+	
 	var count := WIDTH * HEIGHT
 	ground.resize(count)
 	fixtures.resize(count)
@@ -227,23 +232,23 @@ func _placement_error(tool: int, cell: Vector2i) -> String:
 			return "" if tile_ground == Ground.BED else "Click a bed tile to pump that bed DRY!"
 		Tool.WHEEL:
 			if not wheel_unlocked:
-				return "Unlock Paddle Wheel in Upgrades ($%d)" % WHEEL_UPGRADE_COST
+				return "Unlock Paddle Wheel in Upgrades ($%d)" % config.upgrade_wheel_cost
 			if is_wheel(fixture):
 				return ""
 			return "" if tile_ground == Ground.CHANNEL and bare else "Wheels need an EMPTY channel!"
 		Tool.BUILD_BED:
 			if not expansion_unlocked:
-				return "Unlock Bog Expansion in Upgrades ($%d)" % EXPANSION_UPGRADE_COST
+				return "Unlock Bog Expansion in Upgrades ($%d)" % config.upgrade_expansion_cost
 			return "" if tile_ground == Ground.SOIL and bare else "Build beds on bare soil!"
 		Tool.BUILD_LEVEE:
 			if not expansion_unlocked:
-				return "Unlock Bog Expansion in Upgrades ($%d)" % EXPANSION_UPGRADE_COST
+				return "Unlock Bog Expansion in Upgrades ($%d)" % config.upgrade_expansion_cost
 			if not bare:
 				return "Remove the fixture or vine before building a leveeee"
 			return "" if water[i] <= 0.02 else "Drain this tile before building a leveeeeeeeeee!"
 		Tool.BUILD_COLLECTOR:
 			if not expansion_unlocked:
-				return "Unlock Bog Expansion in Upgrades ($%d)" % EXPANSION_UPGRADE_COST
+				return "Unlock Bog Expansion in Upgrades ($%d)" % config.upgrade_expansion_cost
 			return "" if tile_ground == Ground.CHANNEL and bare else "Collectors need an empty channel!"
 
 	return "Unknown tool."
@@ -439,14 +444,14 @@ func step_crops() -> void:
 				submerged_time[i] = maxf(0.0, submerged_time[i] - TICK_SECONDS * 0.5)
 				
 				vine_age[i] += TICK_SECONDS
-				if vine_age[i] >= GROW_SECONDS:
+				if vine_age[i] >= config.grow_seconds:
 					vines[i] = Vine.RIPE
 					vine_age[i] = 0.0
 					submerged_time[i] = 0.0
 		
 		elif vines[i] == Vine.RIPE and is_flooded(i):
 			var cell := Vector2i(i % WIDTH, int(i / WIDTH))
-			for _b in range(BERRIES_PER_VINE):
+			for _b in range(config.berries_per_vine):
 				berries.append(cell)
 			vines[i] = Vine.YOUNG
 			vine_age[i] = 0.0
@@ -477,7 +482,7 @@ func step_berries() -> void:
 		var dest_i := index_of(next_cell)
 		if fixtures[dest_i] == Fixture.COLLECTOR:
 			berries_collected += 1
-			money += BERRY_SALE_PRICE
+			money += config.berry_sale_price
 			total_berries_collected += 1
 			collected_at[next_cell] = int(collected_at.get(next_cell, 0)) + 1
 		elif fixtures[dest_i] == Fixture.DRAIN:
@@ -512,7 +517,16 @@ func tool_price(tool: int, cell: Vector2i) -> int:
 	if tool == Tool.WHEEL and is_wheel(fixtures[index_of(cell)]):
 		return 0
 	
-	return int(BUILD_COSTS.get(tool, 0))
+	match tool:
+		Tool.DIG: return config.cost_dig
+		Tool.GATE: return config.cost_gate
+		Tool.PLANT: return config.cost_plant
+		Tool.BOOM: return config.cost_net
+		Tool.WHEEL: return config.cost_wheel
+		Tool.BUILD_BED: return config.cost_bed
+		Tool.BUILD_LEVEE: return config.cost_levee
+		Tool.BUILD_COLLECTOR: return config.cost_collector
+		_: return 0
 
 func tool_error(tool: int, cell: Vector2i) -> String:
 	var reason := _placement_error(tool, cell)
@@ -529,46 +543,46 @@ func buy_pump_upgrade() -> String:
 	if pump_upgraded:
 		return "Smart pump is already installed."
 	if money < PUMP_UPGRADE_COST:
-		return "The smart pump costs $%d." % PUMP_UPGRADE_COST
+		return "The smart pump costs $%d." % config.upgrade_pump_cost
 	
-	money -= PUMP_UPGRADE_COST
+	money -= config.upgrade_pump_cost
 	pump_upgraded = true
 	return ""
 
 func buy_wheel_upgrade() -> String:
 	if wheel_unlocked:
 		return "Paddle Wheel is already unlocked."
-	if money < WHEEL_UPGRADE_COST:
-		return "Paddle Wheel costs $%d." % WHEEL_UPGRADE_COST
-	money -= WHEEL_UPGRADE_COST
+	if money < config.upgrade_wheel_cost:
+		return "Paddle Wheel costs $%d." % config.upgrade_wheel_cost
+	money -= config.upgrade_wheel_cost
 	wheel_unlocked = true
 	return ""
 
 func buy_expansion_upgrade() -> String:
 	if expansion_unlocked:
 		return "Bog expansion is already unlocked."
-	if money < EXPANSION_UPGRADE_COST:
-		return "Bog Expansion costs $%d" % EXPANSION_UPGRADE_COST
-	money -= EXPANSION_UPGRADE_COST
+	if money < config.upgrade_expansion_cost:
+		return "Bog Expansion costs $%d" % config.upgrade_expansion_cost
+	money -= config.upgrade_expansion_cost
 	expansion_unlocked = true
 	return ""
 
 func buy_auto_sluice_upgrade() -> String:
 	if auto_sluice_unlocked:
 		return "Auto-Sluice is already installed"
-	if money < AUTO_SLUICE_UPGRADE_COST:
-		return "Auto-Sluice costs $%d." % AUTO_SLUICE_UPGRADE_COST
-	money -= AUTO_SLUICE_UPGRADE_COST
+	if money < config.upgrade_auto_sluice_cost:
+		return "Auto-Sluice costs $%d." % config.upgrade_auto_sluice_cost
+	money -= config.upgrade_auto_sluice_cost
 	auto_sluice_unlocked = true
 	auto_sluice_enabled = true
 	return ""
 
 func has_affordable_upgrade() -> bool:
 	return (
-		(not pump_upgraded and money >= PUMP_UPGRADE_COST)
-		or (not wheel_unlocked and money >= WHEEL_UPGRADE_COST)
-		or (not expansion_unlocked and money >= EXPANSION_UPGRADE_COST)
-		or (not auto_sluice_unlocked and money >= AUTO_SLUICE_UPGRADE_COST)
+		(not pump_upgraded and money >= config.upgrade_pump_cost)
+		or (not wheel_unlocked and money >= config.upgrade_wheel_cost)
+		or (not expansion_unlocked and money >= config.upgrade_expansion_cost)
+		or (not auto_sluice_unlocked and money >= config.upgrade_auto_sluice_cost)
 	)
 
 func step_auto_sluice() -> void:
@@ -645,8 +659,8 @@ func step_auto_sluice() -> void:
 					water[bi] = 0.0
 
 func advance_season() -> void:
-	money += SEASON_BONUS_PER_LEVEL * season_number
+	money += config.season_bonus_per_level * season_number
 	season_number += 1
 	berries_collected = 0
 	berries_lost = 0
-	season_quota += 45 + (season_number - 2) * 20
+	season_quota += config.quota_base_step + (season_number - 2) * config.quota_step_growth

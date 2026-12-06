@@ -9,8 +9,8 @@ const LAYER_RULES := {
 	"fixtures": [BogWorld.Fixture.WHEEL_N, true],
 	"vines": [BogWorld.Vine.RIPE, true],
 	"water": [1_000_000.0, false],
-	"vine_age": [BogWorld.GROW_SECONDS + 1.0, false],
-	"submerged_time": [BogWorld.DROWN_SECONDS + 1.0, false]
+	"vine_age": [10_000.0 + 1.0, false],
+	"submerged_time": [10_000.0 + 1.0, false]
 }
 
 static func write_run(world: BogWorld, season_left: float, sandbox: bool) -> String:
@@ -41,6 +41,7 @@ static func write_run(world: BogWorld, season_left: float, sandbox: bool) -> Str
 		"season_number": world.season_number,
 		"season_quota": world.season_quota,
 		"total_berries_collected": world.total_berries_collected,
+		"difficulty": world.config.difficulty_id,
 		"season_left": season_left,
 		"sandbox": sandbox,
 	}
@@ -109,7 +110,7 @@ static func read_run() -> Dictionary:
 	if not _valid_number(data.get("berry_tick"), BogWorld.BERRY_STEP_TICKS - 1, true):
 		return {"error": "Invalid saved berry timer"}
 	
-	if not _valid_number(data.get("season_left"), BogWorld.SEASON_SECONDS, false):
+	if not _valid_number(data.get("season_left"), 10_000.0, false):
 		return {"error": "Invalid saved season timer!"}
 	
 	if typeof(data.get("pump_upgraded")) != TYPE_BOOL:
@@ -148,6 +149,9 @@ static func read_run() -> Dictionary:
 		return {"error": "Invalid saved lifetime harvest"}
 	if int(saved_total) < int(data["berries_collected"]):
 		return {"error": "Lifetime harvest cannot be smaller than season harvest bro!"}
+	var saved_diff: Variant = data.get("difficulty", "normal")
+	if typeof(saved_diff) != TYPE_STRING or not str(saved_diff) in ["easy", "normal", "hard"]:
+		return {"error": "Invalid saved difficulty!"}
 	
 	var raw_berries: Variant = data.get("berries")
 	if typeof(raw_berries) != TYPE_ARRAY:
@@ -169,7 +173,7 @@ static func read_run() -> Dictionary:
 		
 		restored_berries.append(Vector2i(int(pair[0]), int(pair[1])))
 	
-	var restored := BogWorld.new()
+	var restored := BogWorld.new(BogConfig.load_preset(str(saved_diff)))
 	restored.ground = PackedByteArray(data["ground"])
 	restored.fixtures = PackedByteArray(data["fixtures"])
 	restored.vines = PackedByteArray(data["vines"])
@@ -190,7 +194,6 @@ static func read_run() -> Dictionary:
 	restored.auto_sluice_enabled = bool(saved_auto_enabled)
 	restored.season_number = int(saved_season)
 	restored.season_quota = int(saved_quota)
-	restored.total_berries_collected = int(saved_total)
 	
 	restored.outgoing_flow.fill(0.0)
 	

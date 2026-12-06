@@ -227,8 +227,8 @@ func _draw_vine(c: Vector2, i: int) -> void:
 	if vine == BogWorld.Vine.NONE:
 		return
 	
-	var growth := clampf(world.vine_age[i] / BogWorld.GROW_SECONDS, 0.0, 1.0)
-	var stress := clampf(world.submerged_time[i] / BogWorld.DROWN_SECONDS, 0.0, 1.0)
+	var growth := clampf(world.vine_age[i] / world.config.grow_seconds, 0.0, 1.0)
+	var stress := clampf(world.submerged_time[i] / world.config.drown_seconds, 0.0, 1.0)
 	
 	draw_circle(c + Vector2(0, 2), 10.0, Color(0, 0, 0, 0.22))
 	

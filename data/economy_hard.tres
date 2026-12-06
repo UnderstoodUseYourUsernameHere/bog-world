@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BogConfig" format=3 uid="uid://0aawg2eyn2k8"]
+
+[ext_resource type="Script" uid="uid://rjgog2ub5y2h" path="res://scripts/bog_config.gd" id="1_yj0hv"]
+
+[resource]
+script = ExtResource("1_yj0hv")
+difficulty_id = "hard"
+display_name = "Hard"
+metadata/_custom_type_script = "uid://rjgog2ub5y2h"

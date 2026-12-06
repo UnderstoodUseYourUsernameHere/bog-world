@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="BogConfig" format=3 uid="uid://c3es2q6nidogc"]
+
+[ext_resource type="Script" uid="uid://rjgog2ub5y2h" path="res://scripts/bog_config.gd" id="1_p4lgr"]
+
+[resource]
+script = ExtResource("1_p4lgr")
+metadata/_custom_type_script = "uid://rjgog2ub5y2h"

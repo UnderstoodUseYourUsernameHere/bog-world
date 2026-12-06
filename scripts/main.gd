@@ -47,7 +47,9 @@ var sfx: BogAudio
 
 @onready var btn_restart: Button = $Actions/BtnRestart
 @onready var start_overlay: Control = $StartOverlay
-@onready var btn_start: Button = $StartOverlay/Center/Panel/Margin/Content/BtnStart
+@onready var btn_easy: Button = $StartOverlay/Center/Panel/Margin/Content/DifficultyRow/BtnEasy
+@onready var btn_normal: Button = $StartOverlay/Center/Panel/Margin/Content/DifficultyRow/BtnNormal
+@onready var btn_hard: Button = $StartOverlay/Center/Panel/Margin/Content/DifficultyRow/BtnHard
 @onready var end_overlay: Control = $EndOverlay
 @onready var result_title: Label = $EndOverlay/Center/Panel/Margin/Content/ResultTitle
 @onready var result_stats: Label = $EndOverlay/Center/Panel/Margin/Content/ResultStats
@@ -98,14 +100,16 @@ func _ready() -> void:
 	result_restart.pressed.connect(_restart_run)
 	result_sandbox.pressed.connect(_continue_sandbox)
 	end_overlay.hide()
-	btn_start.pressed.connect(_on_start_pressed)
+	btn_easy.pressed.connect(_on_start_difficulty.bind("easy"))
+	btn_normal.pressed.connect(_on_start_difficulty.bind("normal"))
+	btn_hard.pressed.connect(_on_start_difficulty.bind("hard"))
 	start_overlay.show()
 	_update_status()
 	for control: Control in [
 		tool_picker, btn_pause, btn_1x, btn_4x,
 		btn_upgrades, btn_upgrade_pump, btn_upgrade_wheel,
 		btn_upgrade_expand, btn_upgrade_auto, btn_close_upgrades,
-		btn_save, btn_load, btn_restart, result_restart, result_sandbox,
+		btn_save, btn_load, btn_restart, result_restart, result_sandbox, btn_normal, btn_hard, btn_easy
 	]:
 		control.focus_mode = Control.FOCUS_NONE
 
@@ -149,7 +153,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	
 	if start_overlay.visible:
 		if event.keycode == KEY_ENTER or event.keycode == KEY_SPACE:
-			_on_start_pressed()
+			_on_start_difficulty("normal")
 		return
 	
 	if upgrade_overlay.visible:
@@ -165,12 +169,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_set_sim_speed(_last_play_speed if sim_speed == 0 else 0)
 		return
 	
-	var idx := 1
+	var idx := -1
 	if event.keycode == KEY_0:
 		idx = 9
 	elif event.keycode == KEY_MINUS or event.keycode == KEY_KP_SUBTRACT:
 		idx = 10
-	elif event.keycode == KEY_1 and event.keycode <= KEY_9:
+	elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		idx = int(event.keycode) - int(KEY_1)
 	
 	if idx >= 0 and idx < tool_picker.item_count:
@@ -252,10 +256,10 @@ func _update_inspector() -> void:
 	match world.vines[i]:
 		BogWorld.Vine.YOUNG:
 			if world.is_flooded(i):
-				var remaining := maxf(0.0, BogWorld.DROWN_SECONDS - world.submerged_time[i])
+				var remaining := maxf(0.0, world.config.drown_seconds - world.submerged_time[i])
 				crop_status = "DROWNING: %.1fs remaining!" % remaining
 			else:
-				var remaining := maxf(0.0, BogWorld.GROW_SECONDS - world.vine_age[i])
+				var remaining := maxf(0.0, world.config.grow_seconds - world.vine_age[i])
 				crop_status = "Growing: %.1fs until RIPE!" % remaining
 		
 		BogWorld.Vine.RIPE:
@@ -316,24 +320,24 @@ func _on_buy_or_toggle_auto() -> void:
 func _update_upgrades_ui() -> void:
 	upgrade_cash.text = "Cash: $%d" % world.money
 	
-	btn_upgrade_pump.disabled = world.pump_upgraded or world.money < BogWorld.PUMP_UPGRADE_COST
+	btn_upgrade_pump.disabled = world.pump_upgraded or world.money < world.config.upgrade_pump_cost
 	btn_upgrade_pump.text = (
 		"[OWNED] Smart Pump - Auto-closes bed gates when pumping"
 		if world.pump_upgraded
-		else "Smart Pump ($%d) - Auto closes bed getas when pumping" % BogWorld.PUMP_UPGRADE_COST
+		else "Smart Pump ($%d) - Auto closes bed getas when pumping" % world.config.upgrade_pump_cost
 	)
 	
-	btn_upgrade_wheel.disabled = world.wheel_unlocked or world.money < BogWorld.WHEEL_UPGRADE_COST
+	btn_upgrade_wheel.disabled = world.wheel_unlocked or world.money < world.config.upgrade_wheel_cost
 	btn_upgrade_wheel.text = (
 		"[OWNED] Paddle Wheel - Key 8 ($10), click to roatet"
 		if world.wheel_unlocked
-		else "Paddle Wheel ($%d) - Unlocks directional current boosters" % BogWorld.WHEEL_UPGRADE_COST
+		else "Paddle Wheel ($%d) - Unlocks directional current boosters" % world.config.upgrade_wheel_cost
 	)
-	btn_upgrade_expand.disabled = world.expansion_unlocked or world.money < BogWorld.EXPANSION_UPGRADE_COST
+	btn_upgrade_expand.disabled = world.expansion_unlocked or world.money < world.config.upgrade_expansion_cost
 	btn_upgrade_expand.text = (
 		"[OWNED] Bog Expansion - You get to build beds, levees, collectors, and remodeling, im not telling you what remodelling means!"
 		if world.expansion_unlocked
-		else "Bog Expansion ($%d) - Build new beds, levees, collectors," % BogWorld.EXPANSION_UPGRADE_COST
+		else "Bog Expansion ($%d) - Build new beds, levees, collectors," % world.config.upgrade_expansion_cost
 	)
 	if world.auto_sluice_unlocked:
 		btn_upgrade_auto.disabled = false
@@ -343,8 +347,8 @@ func _update_upgrades_ui() -> void:
 			else "Auto-Sluice: OFF - Click to resume automation" 
 		)
 	else:
-		btn_upgrade_auto.disabled = world.money < BogWorld.AUTO_SLUICE_UPGRADE_COST
-		btn_upgrade_auto.text = "Auto-Sluice ($%d) - Auto harvest & auto drain riope beds" % BogWorld.AUTO_SLUICE_UPGRADE_COST
+		btn_upgrade_auto.disabled = world.money < world.config.upgrade_auto_sluice_cost
+		btn_upgrade_auto.text = "Auto-Sluice ($%d) - Auto harvest & auto drain riope beds" % world.config.upgrade_auto_sluice_cost
 
 func _update_status() -> void:
 	var time_text := "--" if run_state == RunState.SANDBOX else _format_time(season_left)
@@ -409,7 +413,7 @@ func _finish_run(won: bool) -> void:
 	board.hovered_cell = BogWorld.NO_CELL
 	board.queue_redraw()
 	
-	var bonus := BogWorld.SEASON_BONUS_PER_LEVEL * world.season_number
+	var bonus := world.config.season_bonus_per_level * world.season_number
 	
 	result_title.text = (
 		"Season %d quota met!"
@@ -479,6 +483,7 @@ func _on_load_pressed() -> void:
 	board.hovered_cell = BogWorld.NO_CELL
 	board.mouse_filter = Control.MOUSE_FILTER_STOP
 	board.bind_world(world)
+	season_left = world.config.season_seconds
 	end_overlay.hide()
 	start_overlay.hide()
 	upgrade_overlay.hide()
@@ -528,7 +533,7 @@ func _start_next_season() -> void:
 		return
 	
 	world.advance_season()
-	season_left = BogWorld.SEASON_SECONDS
+	season_left = world.config.season_seconds
 	run_state = RunState.PLAYING
 	_sim_accumulator = 0.0
 	
@@ -563,7 +568,15 @@ func _close_upgrades() -> void:
 	else:
 		_update_status()
 
-func _on_start_pressed() -> void:
+func _on_start_difficulty(difficulty_id: String) -> void:
+	world = BogWorld.new(BogConfig.load_preset(difficulty_id))
+	season_left = world.config.season_seconds
+	run_state = RunState.PLAYING
+	_sim_accumulator = 0.0
+	board.selected_cell = BogWorld.NO_CELL
+	board.bind_world(world)
 	start_overlay.hide()
 	sfx.play("gate")
 	_set_sim_speed(1)
+	_update_inspector()
+	tool_status.text = "%s mode! Goodluckkkk" % world.config.display_name

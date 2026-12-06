@@ -343,8 +343,23 @@ text = "Flood the cranberry beds when theyre ripe and route the floating berries
 Hotkeys: 1-0 & - Tools  |   Right click: Toggle Gates   |   Space: Pause   |   U: Upgrades   |  M: Mute   |   R:  Restart"
 autowrap_mode = 3
 
-[node name="BtnStart" type="Button" parent="StartOverlay/Center/Panel/Margin/Content" unique_id=700767854]
+[node name="DifficultyRow" type="HBoxContainer" parent="StartOverlay/Center/Panel/Margin/Content" unique_id=102240406]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="BtnNormal" type="Button" parent="StartOverlay/Center/Panel/Margin/Content/DifficultyRow" unique_id=700767854]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 40
-text = "Start your first season!"
+text = "Normal!"
+
+[node name="BtnHard" type="Button" parent="StartOverlay/Center/Panel/Margin/Content/DifficultyRow" unique_id=1031984273]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Hard!"
+
+[node name="BtnEasy" type="Button" parent="StartOverlay/Center/Panel/Margin/Content/DifficultyRow" unique_id=579492712]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Easy!"
