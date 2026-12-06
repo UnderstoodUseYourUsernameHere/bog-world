@@ -2,7 +2,7 @@ extends Control
 
 const TOOL_HINTS := {
 	BogWorld.Tool.INSPECT: "1: Inspect - Click any tile to inspect ti!",
-	BogWorld.Tool.DIG: "2: Dig - $2 to build a soil tile.",
+	BogWorld.Tool.DIG: "2: Dig - $2 to carve a channel on soil.",
 	BogWorld.Tool.GATE: "3: Gate - $8 to build a gate, toggling is free.",
 	BogWorld.Tool.PLANT: "4: Plant - $3 per plant.",
 	BogWorld.Tool.BOOM: "5: Boom - $4. Lets water pass while blocking floating barries",
@@ -10,7 +10,7 @@ const TOOL_HINTS := {
 	BogWorld.Tool.PUMP: "7; Pump - Click ANY bed tile to pump that bed dry! Close any gates leading water into the beds before draining.",
 	BogWorld.Tool.WHEEL: "8: Paddle wheel - $10. Pumps water and berries forward. Click again to rotate for freeeee!",
 	BogWorld.Tool.BUILD_BED: "9: Build Bed - $6, carve new beds for cranBERRIES. (Needs expansion)",
-	BogWorld.Tool.BUILD_LEVEE: "0: Build Levee - $2 on the soil, for your decoration purposes right now. (Needs expansion)",
+	BogWorld.Tool.BUILD_LEVEE: "0: Build Levee - $2 Meant to seal your beds against seeping and it dams channels. (Needs expansion)",
 	BogWorld.Tool.BUILD_COLLECTOR: "Collector - $35 for placing one on a channel! (Needs expansion)"
 }
 
@@ -19,8 +19,9 @@ enum RunState { PLAYING, WON, LOST, SANDBOX }
 var world := BogWorld.new()
 var _active_tool: int = BogWorld.Tool.INSPECT
 var _sim_accumulator := 0.0
-var sim_speed := 1
+var sim_speed := 0
 var _last_play_speed := 1 
+var _speed_before_upgrades := 0
 var run_state: RunState = RunState.PLAYING
 var season_left := BogWorld.SEASON_SECONDS
 var sfx: BogAudio
@@ -45,6 +46,8 @@ var sfx: BogAudio
 @onready var btn_close_upgrades: Button = $UpgradeOverlay/Center/Panel/Margin/Content/BtnCloseUpgrades
 
 @onready var btn_restart: Button = $Actions/BtnRestart
+@onready var start_overlay: Control = $StartOverlay
+@onready var btn_start: Button = $StartOverlay/Center/Panel/Margin/Content/BtnStart
 @onready var end_overlay: Control = $EndOverlay
 @onready var result_title: Label = $EndOverlay/Center/Panel/Margin/Content/ResultTitle
 @onready var result_stats: Label = $EndOverlay/Center/Panel/Margin/Content/ResultStats
@@ -82,7 +85,7 @@ func _ready() -> void:
 	btn_4x.pressed.connect(_set_sim_speed.bind(4))
 	_update_inspector()
 	btn_upgrades.pressed.connect(_toggle_upgrades)
-	btn_close_upgrades.pressed.connect(upgrade_overlay.hide)
+	btn_close_upgrades.pressed.connect(_close_upgrades)
 	btn_upgrade_pump.pressed.connect(_on_buy_pump)
 	btn_upgrade_wheel.pressed.connect(_on_buy_wheel)
 	btn_upgrade_expand.pressed.connect(_on_buy_expand)
@@ -95,6 +98,8 @@ func _ready() -> void:
 	result_restart.pressed.connect(_restart_run)
 	result_sandbox.pressed.connect(_continue_sandbox)
 	end_overlay.hide()
+	btn_start.pressed.connect(_on_start_pressed)
+	start_overlay.show()
 	_update_status()
 	for control: Control in [
 		tool_picker, btn_pause, btn_1x, btn_4x,
@@ -142,9 +147,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _run_has_ended():
 		return
 	
-	if event.keycode == KEY_ESCAPE and upgrade_overlay.visible:
-		upgrade_overlay.hide()
+	if start_overlay.visible:
+		if event.keycode == KEY_ENTER or event.keycode == KEY_SPACE:
+			_on_start_pressed()
 		return
+	
+	if upgrade_overlay.visible:
+		if event.keycode == KEY_ESCAPE or event.keycode == KEY_U:
+			_close_upgrades()
+		return
+	
 	if event.keycode == KEY_U:
 		_toggle_upgrades()
 		return
@@ -153,8 +165,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		_set_sim_speed(_last_play_speed if sim_speed == 0 else 0)
 		return
 	
-	var idx := 9 if event.keycode == KEY_0 else int(event.keycode) - int(KEY_1)
-	if idx >= 0 and idx < mini(10, tool_picker.item_count):
+	var idx := 1
+	if event.keycode == KEY_0:
+		idx = 9
+	elif event.keycode == KEY_MINUS or event.keycode == KEY_KP_SUBTRACT:
+		idx = 10
+	elif event.keycode == KEY_1 and event.keycode <= KEY_9:
+		idx = int(event.keycode) - int(KEY_1)
+	
+	if idx >= 0 and idx < tool_picker.item_count:
 		tool_picker.select(idx)
 		_on_tool_selected(idx)
 	
@@ -254,7 +273,13 @@ func _update_inspector() -> void:
 func _toggle_upgrades() -> void:
 	if _run_has_ended():
 		return
-	upgrade_overlay.visible = not upgrade_overlay.visible
+	if upgrade_overlay.visible:
+		_close_upgrades()
+		return
+	
+	_speed_before_upgrades = sim_speed
+	_set_sim_speed(0)
+	upgrade_overlay.show()
 	_update_upgrades_ui()
 
 func _apply_upgrades_result(reason: String, success_msg: String) -> void:
@@ -349,7 +374,8 @@ func _update_status() -> void:
 	
 	btn_upgrades.disabled = ended 
 	btn_upgrades.text = "Upgrades (!)" if (not ended and world.has_affordable_upgrade()) else "Upgrades"
-	_update_upgrades_ui()
+	if upgrade_overlay.visible:
+		_update_upgrades_ui()
 
 func _run_has_ended() -> bool:
 	return run_state == RunState.WON or run_state == RunState.LOST
@@ -454,6 +480,8 @@ func _on_load_pressed() -> void:
 	board.mouse_filter = Control.MOUSE_FILTER_STOP
 	board.bind_world(world)
 	end_overlay.hide()
+	start_overlay.hide()
+	upgrade_overlay.hide()
 	
 	var inspect_index := tool_picker.get_item_index(BogWorld.Tool.INSPECT)
 	tool_picker.select(inspect_index)
@@ -525,3 +553,17 @@ func _play_tool_sfx(tool: int, ok: bool) -> void:
 			sfx.play("pump", 0.04)
 		_:
 			sfx.play("place", 0.08)
+
+func _close_upgrades() -> void:
+	if not upgrade_overlay.visible:
+		return
+	upgrade_overlay.hide()
+	if _speed_before_upgrades > 0:
+		_set_sim_speed(_speed_before_upgrades)
+	else:
+		_update_status()
+
+func _on_start_pressed() -> void:
+	start_overlay.hide()
+	sfx.play("gate")
+	_set_sim_speed(1)

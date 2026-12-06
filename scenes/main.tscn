@@ -221,9 +221,12 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Shade" type="ColorRect" parent="EndOverlay" unique_id=480790438]
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 color = Color(0.03137255, 0.07450981, 0.05882353, 0.9019608)
 
 [node name="Center" type="CenterContainer" parent="EndOverlay" unique_id=366674069]
@@ -276,3 +279,72 @@ text = "Start a new season"
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 text = "Continue in sandbox?"
+
+[node name="StartOverlay" type="Control" parent="." unique_id=2025370273]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Shade" type="ColorRect" parent="StartOverlay" unique_id=1575298648]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03137255, 0.07450981, 0.05882353, 0.9019608)
+
+[node name="Center" type="CenterContainer" parent="StartOverlay" unique_id=1867031379]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="StartOverlay/Center" unique_id=981151741]
+custom_minimum_size = Vector2(540, 0)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="StartOverlay/Center/Panel" unique_id=1631056031]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
+
+[node name="Content" type="VBoxContainer" parent="StartOverlay/Center/Panel/Margin" unique_id=500519761]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="StartTitle" type="Label" parent="StartOverlay/Center/Panel/Margin/Content" unique_id=1857352271]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9098039, 0.9137255, 0.79607844, 1)
+theme_override_font_sizes/font_size = 35
+text = "Bog World!"
+horizontal_alignment = 1
+
+[node name="StartBody" type="Label" parent="StartOverlay/Center/Panel/Margin/Content" unique_id=1207360660]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8392157, 0.8745098, 0.7764706, 1)
+theme_override_font_sizes/font_size = 16
+text = "Flood the cranberry beds when theyre ripe and route the floating berries straight into the collector! NOT the drain!
+
+1. Press 5 to place a boom infront of the drain so that berries divert into the collector instead of the drain!
+
+2. Right click any gate to open it and flood the vines.
+
+3. After berries exit, youve gotta close the gates before you can press (7) to pump the bed of water before your vines drown!
+
+Hotkeys: 1-0 & - Tools  |   Right click: Toggle Gates   |   Space: Pause   |   U: Upgrades   |  M: Mute   |   R:  Restart"
+autowrap_mode = 3
+
+[node name="BtnStart" type="Button" parent="StartOverlay/Center/Panel/Margin/Content" unique_id=700767854]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 40
+text = "Start your first season!"

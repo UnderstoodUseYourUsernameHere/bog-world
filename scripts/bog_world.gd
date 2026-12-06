@@ -490,7 +490,7 @@ func step_berries() -> void:
 	for c: Vector2i in collected_at:
 		events.append({
 			"cell": c, 
-			"text": "+%d" % (int(collected_at[c]) * BERRY_SALE_PRICE),
+			"text": "+$%d" % (int(collected_at[c]) * BERRY_SALE_PRICE),
 			"color": Color("#ffe27a")
 		})
 	for c: Vector2i in lost_at:
