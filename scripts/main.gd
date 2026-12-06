@@ -23,6 +23,7 @@ var sim_speed := 1
 var _last_play_speed := 1 
 var run_state: RunState = RunState.PLAYING
 var season_left := BogWorld.SEASON_SECONDS
+var sfx: BogAudio
 
 @onready var board: BogBoard = $BogBoard
 @onready var inspect_label: Label = $HUD/Inspect
@@ -56,6 +57,8 @@ func _ready() -> void:
 		return
 	
 	board.bind_world(world)
+	sfx = BogAudio.new()
+	add_child(sfx)
 	board.cell_pressed.connect(_on_cell_pressed)
 	board.cell_dragged.connect(_on_cell_dragged)
 	board.gate_quick_toggled.connect(_on_gate_quick_toggled)
@@ -108,6 +111,7 @@ func _on_cell_pressed(cell: Vector2i) -> void:
 	if _active_tool != BogWorld.Tool.INSPECT:
 		var reason := world.apply_tool(_active_tool, cell)
 		tool_status.text = "Tile updated!" if reason.is_empty() else reason
+		_play_tool_sfx(_active_tool, reason.is_empty())
 	
 	_update_status()
 	_update_inspector()
@@ -128,6 +132,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	
 	if event.keycode == KEY_R:
 		_restart_run()
+		return
+	
+	if event.keycode == KEY_M:
+		sfx.muted = not sfx.muted
+		tool_status.text = "Audio MUTEDDDDD (M)" if sfx.muted else "Audio unmuted bro!!!!! (M)"
 		return
 	
 	if _run_has_ended():
@@ -191,13 +200,21 @@ func _process(delta: float) -> void:
 		_update_inspector()
 		board.queue_redraw()
 	
+	var heard_collect := false
+	var heard_lost := false
 	for event: Dictionary in world.events:
-		board.spawn_popup(
-			event["cell"],
-			str(event["text"]),
-			event["color"]
-		)
+		var text := str(event["text"])
+		board.spawn_popup(event["cell"], text, event["color"])
+		if text.begins_with("+"):
+			heard_collect = true
+		else:
+			heard_lost = true
 	world.events.clear()
+	
+	if heard_collect:
+		sfx.play("collect", 0.08)
+	if heard_lost:
+		sfx.play("lost", 0.06)
 	
 	if not _run_has_ended():
 		board.advance_visuals(delta * float(sim_speed))
@@ -242,6 +259,7 @@ func _toggle_upgrades() -> void:
 
 func _apply_upgrades_result(reason: String, success_msg: String) -> void:
 	tool_status.text = success_msg if reason.is_empty() else reason
+	sfx.play("upgrade" if reason.is_empty() else "error")
 	_update_status()
 	board.queue_redraw()
 
@@ -387,6 +405,7 @@ func _finish_run(won: bool) -> void:
 		bonus
 	]
 	
+	sfx.play("win" if won else "lose")
 	upgrade_overlay.hide()
 	end_overlay.show()
 	_update_status()
@@ -458,6 +477,7 @@ func _on_cell_dragged(cell: Vector2i) -> void:
 		var reason := world.apply_tool(_active_tool, cell)
 		if reason.is_empty():
 			tool_status.text = "Tile updated!"
+			sfx.play("place", 0.08)
 	
 	_update_status()
 	_update_inspector()
@@ -470,6 +490,7 @@ func _on_gate_quick_toggled(cell: Vector2i) -> void:
 	if fixture == BogWorld.Fixture.GATE_CLOSED or fixture == BogWorld.Fixture.GATE_OPEN:
 		world.apply_tool(BogWorld.Tool.GATE, cell)
 		tool_status.text = "Gate toggled!"
+		sfx.play("gate", 0.05)
 	
 	_update_status()
 	_update_inspector()
@@ -491,3 +512,16 @@ func _start_next_season() -> void:
 		world.season_number,
 		world.season_quota
 	]
+
+func _play_tool_sfx(tool: int, ok: bool) -> void:
+	if not ok:
+		sfx.play("error")
+		return
+	
+	match tool:
+		BogWorld.Tool.GATE:
+			sfx.play("gate", 0.05)
+		BogWorld.Tool.PUMP:
+			sfx.play("pump", 0.04)
+		_:
+			sfx.play("place", 0.08)
