@@ -3,15 +3,15 @@ extends Control
 const TOOL_HINTS := {
 	BogWorld.Tool.INSPECT: "1: Inspect - Click any tile to inspect ti!",
 	BogWorld.Tool.DIG: "2: Dig - $2 to carve a channel on soil.",
-	BogWorld.Tool.GATE: "3: Gate - $8 to build a gate, toggling is free.",
+	BogWorld.Tool.GATE: "3: Gate - Usually $16 or something to build a gate, toggling is free.",
 	BogWorld.Tool.PLANT: "4: Plant - $3 per plant.",
-	BogWorld.Tool.BOOM: "5: Boom - $4. Lets water pass while blocking floating barries",
-	BogWorld.Tool.ERASE: "6: ERASE - Remove fixture/vine, or fill a dry channel.",
+	BogWorld.Tool.BOOM: "5: Berry Net - $3. Lets water pass while blocking floating barries",
+	BogWorld.Tool.ERASE: "6: ERASE - Remove fixture/vine, or fill a dry channel (Also gives you a %50 refund when erasing your builds).",
 	BogWorld.Tool.PUMP: "7; Pump - Click ANY bed tile to pump that bed dry! Close any gates leading water into the beds before draining.",
 	BogWorld.Tool.WHEEL: "8: Paddle wheel - $10. Pumps water and berries forward. Click again to rotate for freeeee!",
 	BogWorld.Tool.BUILD_BED: "9: Build Bed - $6, carve new beds for cranBERRIES. (Needs expansion)",
 	BogWorld.Tool.BUILD_LEVEE: "0: Build Levee - $2 Meant to seal your beds against seeping and it dams channels. (Needs expansion)",
-	BogWorld.Tool.BUILD_COLLECTOR: "Collector - $35 for placing one on a channel! (Needs expansion)"
+	BogWorld.Tool.BUILD_COLLECTOR: "Express Collector - $35 for placing one on a channel, pays EXTRA per berry!! (Needs expansion)"
 }
 
 enum RunState { PLAYING, WON, LOST, SANDBOX }
@@ -71,13 +71,13 @@ func _ready() -> void:
 	tool_picker.add_item("2. Dig channel", BogWorld.Tool.DIG)
 	tool_picker.add_item("3. Sluice gate", BogWorld.Tool.GATE)
 	tool_picker.add_item("4. Plant vine", BogWorld.Tool.PLANT)
-	tool_picker.add_item("5. Place boom", BogWorld.Tool.BOOM)
+	tool_picker.add_item("5. Place Berry Net", BogWorld.Tool.BOOM)
 	tool_picker.add_item("6. Erase", BogWorld.Tool.ERASE)
 	tool_picker.add_item("7. Pump bed", BogWorld.Tool.PUMP)
 	tool_picker.add_item("8. Paddle Wheel ($10)", BogWorld.Tool.WHEEL)
 	tool_picker.add_item("9. Build bed ($6)", BogWorld.Tool.BUILD_BED)
 	tool_picker.add_item("0. Build Levee ($2)", BogWorld.Tool.BUILD_LEVEE)
-	tool_picker.add_item("Collector ($35)", BogWorld.Tool.BUILD_COLLECTOR)
+	tool_picker.add_item("Express Collector ($35)", BogWorld.Tool.BUILD_COLLECTOR)
 	
 	tool_picker.select(0)
 	tool_picker.item_selected.connect(_on_tool_selected)

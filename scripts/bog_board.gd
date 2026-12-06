@@ -374,6 +374,29 @@ func _draw_hover_preview(rect: Rect2) -> void:
 		var corner := rect.position + Vector2(rect.size.x - 4.0, 4.0)
 		draw_line(corner + Vector2(-3, -3), corner + Vector2(3, 3), tint, 2.0)
 		draw_line(corner + Vector2(-3, 3), corner + Vector2(3, -3), tint, 2.0)
+	
+	var tag := ""
+	var tag_color := Color("#ffe27a")
+	if _preview_tool == BogWorld.Tool.ERASE:
+		var refund := world.erase_refund(hovered_cell)
+		if not blocked and refund > 0:
+			tag = "+$%d" % refund
+			tag_color = Color("#91d97e")
+	else:
+		var price := world.tool_price(_preview_tool, hovered_cell)
+		if price > 0:
+			tag = "-$%d" % price
+			tag_color = Color("#ffe27a") if world.money >= price else Color("#ff8491")
+		elif not blocked and _preview_tool in [BogWorld.Tool.GATE, BogWorld.Tool.WHEEL, BogWorld.Tool.PUMP]:
+			tag = "Free"
+			tag_color = Color("#b3e4d7")
+	
+	if not tag.is_empty():
+		var font := get_theme_default_font()
+		var size := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+		var pos := rect.position + Vector2((rect.size.x - size.x) * 0.5, -5.0 if hovered_cell.y > 0 else rect.size.y + 16.0)
+		draw_rect(Rect2(pos + Vector2(-3, -11), size + Vector2(6, 14)), Color(0.05, 0.10, 0.08, 0.85))
+		draw_string(font, pos, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, tag_color)
 
 func advance_visuals(elapsed: float) -> void:
 	if world == null or elapsed <= 0.0:
