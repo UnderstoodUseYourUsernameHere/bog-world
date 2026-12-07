@@ -43,6 +43,7 @@ enum Ground { SOIL, LEVEE, CHANNEL, BED }
 enum Fixture { NONE, RESERVOIR, DRAIN, GATE_CLOSED, GATE_OPEN, COLLECTOR, BOOM, WHEEL_E, WHEEL_S, WHEEL_W, WHEEL_N, EXPRESS_COLLECTOR }
 enum Vine { NONE, YOUNG, RIPE }
 enum Tool { INSPECT, DIG, GATE, PLANT, BOOM, ERASE, PUMP, WHEEL, BUILD_BED, BUILD_LEVEE, BUILD_COLLECTOR }
+enum WeatherEvent { NONE, RAINSTORM, JAM_FESTIVAL, DRY_SPELL }
 const BUILD_COSTS := {
 	Tool.DIG: 2,
 	Tool.GATE: 8,
@@ -125,6 +126,10 @@ var vine_berries_left := PackedByteArray()
 var berry_ids: Array[int] = []
 var _next_berry_id := 1
 var _release_tick := 0
+var active_event: int = WeatherEvent.NONE
+var event_time_left: float = 0.0
+var event_cooldown: float = 50.0
+var _rain_tick := 0
 
 func _init(cfg: BogConfig = null, p_map_id: String = "twin_beds") -> void:
 	config = cfg if cfg != null else BogConfig.load_preset("normal")
@@ -460,7 +465,8 @@ func step_water() -> void:
 	for i in range(count):
 		water[i] = maxf(0.0, water[i] + _wheel_delta[i])
 		if fixtures[i] == Fixture.RESERVOIR:
-			water[i] = maxf(water[i], SOURCE_DEPTH)
+			var target_depth := SOURCE_DEPTH * 0.68 if active_event == WeatherEvent.DRY_SPELL else SOURCE_DEPTH
+			water[i] = maxf(water[i], target_depth)
 		elif fixtures[i] == Fixture.DRAIN:
 			water[i] = maxf(0.0, water[i] - DRAIN_PER_TICK)
 
@@ -506,7 +512,8 @@ func step_crops() -> void:
 			else:
 				submerged_time[i] = maxf(0.0, submerged_time[i] - TICK_SECONDS * 0.5)
 				
-				vine_age[i] += TICK_SECONDS
+				var grow_mult := 1.3 if active_event == WeatherEvent.DRY_SPELL else (1.1 if season_number >= 2 else 1.0)
+				vine_age[i] += TICK_SECONDS * grow_mult
 				if vine_age[i] >= config.grow_seconds:
 					vines[i] = Vine.RIPE
 					vine_age[i] = 0.0
@@ -566,7 +573,8 @@ func step_berries() -> void:
 		
 		var dest_i := index_of(next_cell)
 		if fixtures[dest_i] == Fixture.COLLECTOR or fixtures[dest_i] == Fixture.EXPRESS_COLLECTOR:
-			var earned := config.express_berry_price if fixtures[dest_i] == Fixture.EXPRESS_COLLECTOR else config.berry_sale_price
+			var mult := 2 if active_event == WeatherEvent.JAM_FESTIVAL else 1
+			var earned := (config.express_berry_price if fixtures[dest_i] == Fixture.EXPRESS_COLLECTOR else config.berry_sale_price) * mult
 			berries_collected += 1
 			money += earned
 			total_berries_collected += 1
@@ -785,9 +793,42 @@ func step_auto_sluice() -> void:
 				for bi in bed_indices:
 					water[bi] = 0.0
 
-func advance_season() -> void:
-	money += config.season_bonus_per_level * season_number
+func step_weather() -> String:
+	if active_event != WeatherEvent.NONE:
+		event_time_left -= TICK_SECONDS
+		if active_event == WeatherEvent.RAINSTORM:
+			_rain_tick += 1
+			if _rain_tick >= 12:
+				_rain_tick = 0
+				for i in range(WIDTH * HEIGHT):
+					if (ground[i] == Ground.BED or ground[i] == Ground.CHANNEL) and fixtures[i] != Fixture.GATE_CLOSED:
+						water[i] = minf(SOURCE_DEPTH, water[i] + 0.025)
+		
+		if event_time_left <= 0.0:
+			active_event = WeatherEvent.NONE
+			event_time_left = 0.0
+			event_cooldown = randf_range(55.0, 75.0)
+			return "ended"
+		return ""
+	
+	event_cooldown -= TICK_SECONDS
+	if event_cooldown <= 0.0:
+		var pool := [WeatherEvent.RAINSTORM, WeatherEvent.JAM_FESTIVAL, WeatherEvent.DRY_SPELL]
+		if season_number % 2 == 0:
+			pool.append(WeatherEvent.RAINSTORM)
+		else:
+			pool.append(WeatherEvent.JAM_FESTIVAL)
+		active_event = pool[randi() % pool.size()]
+		event_time_left = 22.0
+		return "started"
+	return ""
+
+func advance_season(extra_bonus: int) -> void:
+	money += config.season_bonus_per_level * season_number + extra_bonus
 	season_number += 1
 	berries_collected = 0
 	berries_lost = 0
+	active_event = WeatherEvent.NONE
+	event_time_left = 0.0
+	event_cooldown = 45.0
 	season_quota += config.quota_base_step + (season_number - 2) * config.quota_step_growth

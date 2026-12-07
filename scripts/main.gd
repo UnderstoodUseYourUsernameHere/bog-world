@@ -60,6 +60,8 @@ var sfx: BogAudio
 @onready var start_title: Label = $StartOverlay/Center/Panel/Margin/Content/StartTitle
 @onready var start_body: Label = $StartOverlay/Center/Panel/Margin/Content/StartBody
 @onready var result_next_map: Button = $EndOverlay/Center/Panel/Margin/Content/BtnNextMap
+@onready var hotbar: HBoxContainer = $Hotbar
+var _hotbar_buttons: Array[Button] = []
 
 func _ready() -> void:
 	if _run_has_ended():
@@ -85,6 +87,7 @@ func _ready() -> void:
 	
 	tool_picker.select(0)
 	tool_picker.item_selected.connect(_on_tool_selected)
+	_build_hotbar()
 	_on_tool_selected(0)
 	btn_pause.pressed.connect(_set_sim_speed.bind(0))
 	btn_1x.pressed.connect(_set_sim_speed.bind(1))
@@ -146,6 +149,7 @@ func _on_tool_selected(item_index: int) -> void:
 	
 	if _active_tool == BogWorld.Tool.PUMP and world.pump_upgraded:
 		tool_status.text = "7: Smart pump - Automatically closes adjacent gates before pumping water out of beds"
+	_update_hotbar()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
@@ -173,12 +177,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_upgrades()
 		return
 	
+	if event.keycode == KEY_ESCAPE and _active_tool != BogWorld.Tool.INSPECT:
+		tool_picker.select(0)
+		_on_tool_selected(0)
+		return
+	
 	if event.keycode == KEY_U:
 		_toggle_upgrades()
 		return
 	
 	if event.keycode == KEY_SPACE:
 		_set_sim_speed(_last_play_speed if sim_speed == 0 else 0)
+		return
+	
+	if event.keycode == KEY_TAB:
+		_set_sim_speed(4 if sim_speed != 4 else 1)
+		get_viewport().set_input_as_handled()
 		return
 	
 	var idx := -1
@@ -196,7 +210,22 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	board.advance_popups(delta)
+	var heard_collect := false
+	var heard_lost := false
+	for event: Dictionary in world.events:
+		var text := str(event["text"])
+		board.spawn_popup(event["cell"], text, event["color"])
+		if text.begins_with("+"):
+			heard_collect = true
+		else:
+			heard_lost = true
+	
 	world.events.clear()
+	
+	if heard_collect:
+		sfx.play("collect", 0.08)
+	if heard_lost:
+		sfx.play("lost", 0.06)
 	if _run_has_ended() or sim_speed == 0:
 		return
 	
@@ -215,6 +244,11 @@ func _process(delta: float) -> void:
 			world.step_berries()
 		
 		world.step_auto_sluice()
+		var weather_change := world.step_weather()
+		if weather_change == "started":
+			_on_weather_started()
+		elif weather_change == "ended":
+			tool_status.text = "Weather returned to... NORMAL!"
 		steps += 1
 		
 		if run_state == RunState.PLAYING:
@@ -236,21 +270,6 @@ func _process(delta: float) -> void:
 		_update_inspector()
 		board.queue_redraw()
 	
-	var heard_collect := false
-	var heard_lost := false
-	for event: Dictionary in world.events:
-		var text := str(event["text"])
-		board.spawn_popup(event["cell"], text, event["color"])
-		if text.begins_with("+"):
-			heard_collect = true
-		else:
-			heard_lost = true
-
-	
-	if heard_collect:
-		sfx.play("collect", 0.08)
-	if heard_lost:
-		sfx.play("lost", 0.06)
 	
 	if not _run_has_ended():
 		board.advance_visuals(delta * float(sim_speed))
@@ -376,10 +395,14 @@ func _update_status() -> void:
 		world.berries.size()
 	]
 	
+	if world.active_event != BogWorld.WeatherEvent.NONE:
+		var ev_name := "Rainstorm" if world.active_event == BogWorld.WeatherEvent.RAINSTORM else ("Jam 2x!" if world.active_event == BogWorld.WeatherEvent.JAM_FESTIVAL else "Dry Spell")
+		score_label.text += "\nEvent: %s (%ds)" % [ev_name, ceili(world.event_time_left)]
+	
 	var ended := _run_has_ended()
 	
 	btn_save.disabled = ended
-	btn_load.disabled = ended 
+	btn_load.disabled = ended  or not FileAccess.file_exists(BogSave.SAVE_PATH)
 	tool_picker.disabled = ended
 	btn_pause.disabled = ended
 	btn_1x.disabled = ended 
@@ -393,6 +416,7 @@ func _update_status() -> void:
 	btn_upgrades.text = "Upgrades (!)" if (not ended and world.has_affordable_upgrade()) else "Upgrades"
 	if upgrade_overlay.visible:
 		_update_upgrades_ui()
+	_update_hotbar()
 
 func _run_has_ended() -> bool:
 	return run_state == RunState.WON or run_state == RunState.LOST
@@ -426,7 +450,8 @@ func _finish_run(won: bool) -> void:
 	board.hovered_cell = BogWorld.NO_CELL
 	board.queue_redraw()
 	
-	var bonus := world.config.season_bonus_per_level * world.season_number
+	var base_bonus := world.config.season_bonus_per_level * world.season_number
+	var eff_bonus := _season_efficiency_bonus()
 	
 	result_title.text = (
 		"Season %d quota met!"
@@ -443,9 +468,10 @@ func _finish_run(won: bool) -> void:
 		_format_time(season_left)
 	]
 	result_next_season.visible = won
-	result_next_season.text = "Start Season  %d  (+$%d)" % [
+	result_next_season.text = "Start Season  %d  (+$%d + $%d bonus)" % [
 		world.season_number + 1,
-		bonus
+		base_bonus,
+		eff_bonus 
 	]
 	
 	var next_id := BogMaps.next_map_id(world.map_id)
@@ -480,6 +506,7 @@ func _on_save_pressed() -> void:
 		run_state == RunState.SANDBOX
 	)
 	tool_status.text = "Run saved" if reason.is_empty() else reason
+	_update_status()
 
 func _on_load_pressed() -> void:
 	if _run_has_ended():
@@ -542,6 +569,11 @@ func _on_gate_quick_toggled(cell: Vector2i) -> void:
 		tool_status.text = "Gate toggled!"
 		sfx.play("gate", 0.05)
 	
+	elif BogWorld.is_wheel(fixture):
+		world.apply_tool(BogWorld.Tool.WHEEL, cell)
+		tool_status.text = "Paddle Wheel ROTETD!"
+		sfx.play("place", 0.08)
+	
 	_update_status()
 	_update_inspector()
 
@@ -549,7 +581,7 @@ func _start_next_season() -> void:
 	if run_state != RunState.WON:
 		return
 	
-	world.advance_season()
+	world.advance_season(_season_efficiency_bonus())
 	season_left = world.config.season_seconds
 	run_state = RunState.PLAYING
 	_sim_accumulator = 0.0
@@ -632,3 +664,52 @@ func _start_next_map() -> void:
 	_set_sim_speed(0)
 	start_overlay.show()
 	
+
+func _season_efficiency_bonus() -> int:
+	var speed_bonus := int(season_left / 15.0) * 2
+	var neat_bonus := 15 if world.berries_lost == 0 else 0 
+	return speed_bonus + neat_bonus
+
+func _build_hotbar() -> void:
+	var labels := [
+		"1:Insp", "2:Dig", "3:Gate", "4:Plant", "5:Net",
+		"6:Erase", "7:Pump", "8:Wheel", "9:Bed", "0:Levee", "-:Expr"
+	]
+	for idx in range(tool_picker.item_count):
+		var btn := Button.new()
+		btn.text = labels[idx] if idx < labels.size() else tool_picker.get_item_text(idx)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.add_theme_font_size_override("font_size", 14)
+		btn.pressed.connect(_on_hotbar_pressed.bind(idx))
+		hotbar.add_child(btn)
+		_hotbar_buttons.append(btn)
+	_update_hotbar()
+
+func _on_hotbar_pressed(idx: int) -> void:
+	if _run_has_ended():
+		return
+	tool_picker.select(idx)
+	_on_tool_selected(idx)
+
+func _update_hotbar() -> void:
+	var ended := _run_has_ended()
+	for idx in range(_hotbar_buttons.size()):
+		var btn := _hotbar_buttons[idx]
+		var tool_id := tool_picker.get_item_id(idx)
+		var locked := (
+			(tool_id == BogWorld.Tool.WHEEL and not world.wheel_unlocked)
+			or (tool_id in [BogWorld.Tool.BUILD_BED, BogWorld.Tool.BUILD_LEVEE, BogWorld.Tool.BUILD_COLLECTOR] and not world.expansion_unlocked)
+		)
+		btn.disabled = ended or locked
+		btn.modulate = Color("#ffe27a") if tool_id == _active_tool else (Color(0.6, 0.6, 0.6) if locked else Color.WHITE)
+
+func _on_weather_started() -> void:
+	sfx.play("upgrade")
+	match world.active_event:
+		BogWorld.WeatherEvent.RAINSTORM:
+			tool_status.text = "EVENT: Spring Rainstorms! Beds are slowly filling with... RAINWAATTTETRTERTRET!"
+		BogWorld.WeatherEvent.JAM_FESTIVAL:
+			tool_status.text = "EVENT: JAMM Festival! Berry prices are DOUBLED for 22s! What is a jam festival? Why does it last less than it takes to drink a soda? Why are YOU so inquisitive?"
+		BogWorld.WeatherEvent.DRY_SPELL:
+			tool_status.text = "EVENT: DRYYY Spell! Reservoirs are weakened but vines grow 30% faster! This isnt realistic at all id ont think!"

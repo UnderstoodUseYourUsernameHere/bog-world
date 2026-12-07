@@ -125,6 +125,13 @@ func _draw() -> void:
 		var cell := world.berries[idx]
 		_draw_smooth_berry(b_id, cell, idx)
 	
+	if world.active_event == BogWorld.WeatherEvent.RAINSTORM:
+		var drop_col := Color(0.75, 0.92, 1.0, 0.24)
+		for r in range(28):
+			var rx := fmod(float(r * 97) + _visual_time * 90.0, board_rect.size.x)
+			var ry := fmod(float(r * 53) + _visual_time * 240.0, board_rect.size.y)
+			draw_line(Vector2(rx, ry), Vector2(rx - 4, ry + 10), drop_col, 1.2, true)
+	
 	_draw_popups()
 	draw_rect(board_rect.grow(2.0), Color("#77876b"), false, 2.0)
 	

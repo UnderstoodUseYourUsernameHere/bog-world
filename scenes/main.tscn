@@ -6,7 +6,7 @@
 
 [sub_resource type="Theme" id="Theme_guycd"]
 default_font = ExtResource("1_sugp2")
-default_font_size = 27
+default_font_size = 21
 
 [sub_resource type="Theme" id="Theme_sugp2"]
 
@@ -28,6 +28,16 @@ offset_top = 64.0
 offset_right = 776.0
 offset_bottom = 576.0
 script = ExtResource("2_sugp2")
+
+[node name="Hotbar" type="HBoxContainer" parent="." unique_id=483351459]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 8
 
 [node name="HUD" type="VBoxContainer" parent="." unique_id=172447379]
 layout_mode = 0
@@ -101,9 +111,9 @@ autowrap_mode = 3
 [node name="Actions" type="HBoxContainer" parent="." unique_id=2087064921]
 layout_mode = 0
 offset_left = 8.0
-offset_top = 594.0
+offset_top = 544.0
 offset_right = 776.0
-offset_bottom = 632.0
+offset_bottom = 582.0
 theme = SubResource("Theme_sugp2")
 theme_override_constants/separation = 8
 
@@ -335,8 +345,8 @@ horizontal_alignment = 1
 
 [node name="StartBody" type="Label" parent="StartOverlay/Center/Panel/Margin/Content" unique_id=1207360660]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.8392157, 0.8745098, 0.7764706, 1)
-theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.5936385, 0.9524272, 0.7076936, 1)
+theme_override_font_sizes/font_size = 20
 text = "Flood the cranberry beds when theyre ripe and route the floating berries straight into the collector! NOT the drain!
 
 1. Press 5 to place a boom infront of the drain so that berries divert into the collector instead of the drain!
@@ -356,17 +366,20 @@ theme_override_constants/separation = 10
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 40
+theme_override_colors/font_color = Color(0.8316012, 0.9148923, 0.66487706, 1)
+theme_override_font_sizes/font_size = 24
 text = "Normal!"
 
 [node name="BtnHard" type="Button" parent="StartOverlay/Center/Panel/Margin/Content/DifficultyRow" unique_id=1031984273]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.9999998, 0.86460525, 0.43351385, 1)
 text = "Hard!"
 
 [node name="BtnEasy" type="Button" parent="StartOverlay/Center/Panel/Margin/Content/DifficultyRow" unique_id=579492712]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.8218046, 0.8546241, 1)
 text = "Easy!"
 
 [node name="MapPicker" type="OptionButton" parent="StartOverlay/Center/Panel/Margin/Content" unique_id=1320986284]

@@ -24,6 +24,9 @@ static func write_run(world: BogWorld, season_left: float, sandbox: bool) -> Str
 		"width": BogWorld.WIDTH,
 		"height": BogWorld.HEIGHT,
 		"ground": Array(world.ground),
+		"active_event": world.active_event,
+		"event_time_left": world.event_time_left,
+		"event_cooldown": world.event_cooldown,
 		"fixtures": Array(world.fixtures),
 		"vines": Array(world.vines),
 		"water": Array(world.water),
@@ -212,6 +215,9 @@ static func read_run() -> Dictionary:
 	restored._next_berry_id = restored_berries.size() + 1
 	if raw_flags.size() == count:
 		restored.built_flags = PackedByteArray(raw_flags)
+	restored.active_event = clampi(int(data.get("active_event", 0)), 0, 3)
+	restored.event_time_left = maxf(0.0, float(data.get("event_time_left", 0.0)))
+	restored.event_cooldown = maxf(5.0, float(data.get("event_cooldown", 50.0)))
 	
 	restored.outgoing_flow.fill(0.0)
 	
